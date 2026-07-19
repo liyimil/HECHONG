@@ -1,0 +1,3 @@
+#include "Generated.xcconfig"
+HEPET_ASSOCIATED_DOMAIN=app.hepet.example
+HEPET_WECHAT_APP_ID=wechat-not-configured

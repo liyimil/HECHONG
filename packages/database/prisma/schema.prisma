@@ -1,0 +1,756 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MembershipRole {
+  CREATOR
+  ADMIN
+  MEMBER
+  READ_ONLY
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum PetSpecies {
+  CAT
+  DOG
+}
+
+enum TaskRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TaskAssignmentMode {
+  EVERYONE
+  SINGLE
+  ANY_OF
+  PRIMARY_BACKUP
+}
+
+enum CareTaskType {
+  FEEDING
+  WATER
+  WALK
+  MEDICATION
+  LITTER
+  BATH
+  DEWORMING
+  VACCINATION
+  CUSTOM
+}
+
+enum CareTaskStatus {
+  SCHEDULED
+  ACTIVE
+  OVERDUE
+  COMPLETED
+  SKIPPED
+  CANCELED
+}
+
+enum CareRecordType {
+  COMPLETION
+  EXTRA_EXECUTION
+  SKIP
+  REVOCATION
+  CORRECTION
+}
+
+enum CareRecordValidity {
+  VALID
+  REVOKED
+  SUPERSEDED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum NotificationType {
+  UPCOMING
+  DUE
+  OVERDUE
+  ESCALATION
+  MEDICATION_COMPLETED
+  SITTER_COMPLETED
+  DAILY_SUMMARY
+  PREVENTIVE_CARE
+}
+
+enum NotificationStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  CANCELED
+  FAILED
+}
+
+enum ProductType {
+  ANNUAL
+  LIFETIME
+}
+
+enum PurchaseStatus {
+  PENDING
+  VERIFIED
+  REVOKED
+  REFUNDED
+}
+
+enum EntitlementSource {
+  PURCHASE
+  TEST_GRANT
+  FOUNDING_USER
+}
+
+enum DeletionTargetType {
+  ACCOUNT
+  HOUSEHOLD
+}
+
+enum DeletionStatus {
+  REQUESTED
+  PROCESSING
+  COMPLETED
+  CANCELED
+  BLOCKED
+}
+
+enum AnalyticsEventName {
+  REGISTRATION_COMPLETED
+  HOUSEHOLD_CREATED
+  PET_CREATED
+  CARE_PLAN_CREATED
+  NOTIFICATION_PERMISSION_RESULT
+  INVITATION_STARTED
+  INVITATION_ACCEPTED
+  CARE_TASK_COMPLETED
+  NOTIFICATION_ACTION_COMPLETED
+  DUPLICATE_ACTION_BLOCKED
+  CARE_TASK_OVERDUE
+  CARE_TASK_SKIPPED
+  SITTER_GRANT_CREATED
+  SUMMARY_GENERATED
+  PAYWALL_OPENED
+  PURCHASE_COMPLETED
+  PURCHASE_CANCELED
+  PET_DELETED
+  ACCOUNT_DELETION_REQUESTED
+}
+
+enum AttachmentStatus {
+  PENDING
+  READY
+  DELETED
+}
+
+enum ExternalIdentityProvider {
+  WECHAT
+  APPLE
+}
+
+model User {
+  id                  String               @id @default(uuid()) @db.Uuid
+  phoneHash           String?              @unique @map("phone_hash")
+  nickname            String
+  avatarUrl            String?              @map("avatar_url")
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletionRequestedAt  DateTime?            @map("deletion_requested_at") @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships          Membership[]
+  devices              Device[]
+  records              CareRecord[]         @relation("record_actor")
+  idempotencyRequests  IdempotencyRequest[]
+  auditLogs            AuditLog[]           @relation("audit_actor")
+  privacyConsents      PrivacyConsent[]
+  assignedPlans        CarePlan[]            @relation("plan_assignee")
+  assignedTasks        CareTask[]            @relation("task_assignee")
+  createdInvitations   Invitation[]          @relation("invitation_creator")
+  notifications        Notification[]
+  notificationPreferences NotificationPreference[]
+  createdMedicationVersions MedicationVersion[] @relation("medication_version_creator")
+  purchases             Purchase[]
+  deletionRequests      DeletionRequest[]
+  attachments           Attachment[]
+  externalIdentities    ExternalIdentity[]
+
+  @@map("users")
+}
+
+model ExternalIdentity {
+  id                    String                   @id @default(uuid()) @db.Uuid
+  userId                String                   @map("user_id") @db.Uuid
+  provider              ExternalIdentityProvider
+  subjectHash           String                   @map("subject_hash")
+  providerTokenEncrypted String?                 @map("provider_token_encrypted")
+  createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                  User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subjectHash])
+  @@index([userId])
+  @@map("external_identities")
+}
+
+model OAuthNonceChallenge {
+  id         String                   @id @default(uuid()) @db.Uuid
+  provider   ExternalIdentityProvider
+  nonceHash  String                   @map("nonce_hash")
+  expiresAt  DateTime                 @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime?                @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("oauth_nonce_challenges")
+}
+
+model Device {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  platform         String
+  pushProvider     String?   @map("push_provider")
+  pushTokenHash    String?   @map("push_token_hash")
+  pushTokenEncrypted String? @map("push_token_encrypted")
+  refreshTokenHash String?   @map("refresh_token_hash")
+  lastSeenAt       DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("devices")
+}
+
+model VerificationChallenge {
+  id             String    @id @default(uuid()) @db.Uuid
+  phoneHash      String    @map("phone_hash")
+  codeHash       String    @map("code_hash")
+  consentVersion String    @map("consent_version")
+  attempts       Int       @default(0)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt     DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([phoneHash, createdAt])
+  @@index([expiresAt])
+  @@map("verification_challenges")
+}
+
+model PrivacyConsent {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  version   String
+  acceptedAt DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, version])
+  @@index([userId, revokedAt])
+  @@map("privacy_consents")
+}
+
+model Household {
+  id           String        @id @default(uuid()) @db.Uuid
+  purchaseAccountToken String @unique @default(uuid()) @map("purchase_account_token") @db.Uuid
+  name         String
+  version      Int           @default(1)
+  changeSeq    BigInt        @default(0) @map("change_seq")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletionRequestedAt DateTime? @map("deletion_requested_at") @db.Timestamptz(3)
+  memberships  Membership[]
+  pets         Pet[]
+  plans        CarePlan[]
+  tasks        CareTask[]
+  changeEvents ChangeEvent[]
+  auditLogs    AuditLog[]
+  invitations  Invitation[]
+  notifications Notification[]
+  notificationPreferences NotificationPreference[]
+  medications Medication[]
+  purchases Purchase[]
+  entitlements Entitlement[]
+  attachments Attachment[]
+
+  @@map("households")
+}
+
+model Membership {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  householdId String           @map("household_id") @db.Uuid
+  role        MembershipRole
+  status      MembershipStatus @default(ACTIVE)
+  version     Int              @default(1)
+  joinedAt    DateTime         @default(now()) @map("joined_at") @db.Timestamptz(3)
+  revokedAt   DateTime?        @map("revoked_at") @db.Timestamptz(3)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  household   Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, householdId])
+  @@index([householdId, status])
+  @@map("memberships")
+}
+
+model Invitation {
+  id              String          @id @default(uuid()) @db.Uuid
+  householdId     String          @map("household_id") @db.Uuid
+  createdByUserId String          @map("created_by_user_id") @db.Uuid
+  role            MembershipRole  @default(MEMBER)
+  tokenHash       String          @unique @map("token_hash")
+  codeHash        String          @unique @map("code_hash")
+  expiresAt       DateTime        @map("expires_at") @db.Timestamptz(3)
+  maxUses         Int             @default(1) @map("max_uses")
+  usedCount       Int             @default(0) @map("used_count")
+  revokedAt       DateTime?       @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  household       Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdBy       User            @relation("invitation_creator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([householdId, expiresAt, revokedAt])
+  @@map("invitations")
+}
+
+model Pet {
+  id          String      @id @default(uuid()) @db.Uuid
+  householdId String      @map("household_id") @db.Uuid
+  name        String
+  species     PetSpecies
+  avatarUrl   String?     @map("avatar_url")
+  birthDate   DateTime?   @map("birth_date") @db.Date
+  weightGrams Int?        @map("weight_grams")
+  version     Int         @default(1)
+  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(3)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  household   Household   @relation(fields: [householdId], references: [id], onDelete: Restrict)
+  plans       CarePlan[]
+  tasks       CareTask[]
+  notifications Notification[]
+  notificationPreferences NotificationPreference[]
+  medications Medication[]
+  attachments Attachment[]
+
+  @@index([householdId, deletedAt])
+  @@map("pets")
+}
+
+model CarePlan {
+  id                 String        @id @default(uuid()) @db.Uuid
+  householdId        String        @map("household_id") @db.Uuid
+  petId              String        @map("pet_id") @db.Uuid
+  assigneeUserId     String?       @map("assignee_user_id") @db.Uuid
+  assignmentMode     TaskAssignmentMode @default(EVERYONE) @map("assignment_mode")
+  assigneeUserIds    String[]      @default([]) @map("assignee_user_ids") @db.Uuid
+  medicationVersionId String?      @map("medication_version_id") @db.Uuid
+  medicationSnapshot Json?         @map("medication_snapshot")
+  name               String
+  taskType           CareTaskType  @map("task_type")
+  riskLevel          TaskRiskLevel @map("risk_level")
+  timezone           String
+  scheduleRule       Json          @map("schedule_rule")
+  reminderRule       Json          @default("{\"upcomingMinutes\":5,\"overdueMinutes\":15,\"escalationMinutes\":30}") @map("reminder_rule")
+  startsAt           DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt             DateTime?     @map("ends_at") @db.Timestamptz(3)
+  pausedAt           DateTime?     @map("paused_at") @db.Timestamptz(3)
+  version            Int           @default(1)
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  household          Household     @relation(fields: [householdId], references: [id], onDelete: Restrict)
+  pet                Pet           @relation(fields: [petId], references: [id], onDelete: Restrict)
+  assignee           User?         @relation("plan_assignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  medicationVersion MedicationVersion? @relation(fields: [medicationVersionId], references: [id], onDelete: Restrict)
+  tasks              CareTask[]
+
+  @@index([householdId, startsAt])
+  @@index([petId, startsAt])
+  @@index([householdId, assigneeUserId, startsAt])
+  @@map("care_plans")
+}
+
+model CareTask {
+  id                 String         @id @default(uuid()) @db.Uuid
+  householdId        String         @map("household_id") @db.Uuid
+  petId              String         @map("pet_id") @db.Uuid
+  planId             String         @map("plan_id") @db.Uuid
+  assigneeUserId     String?        @map("assignee_user_id") @db.Uuid
+  assignmentMode     TaskAssignmentMode @default(EVERYONE) @map("assignment_mode")
+  assigneeUserIds    String[]       @default([]) @map("assignee_user_ids") @db.Uuid
+  medicationVersionId String?       @map("medication_version_id") @db.Uuid
+  medicationSnapshot Json?          @map("medication_snapshot")
+  name               String
+  taskType           CareTaskType   @map("task_type")
+  occurrenceIndex    Int            @default(0) @map("occurrence_index")
+  scheduledStartAt   DateTime       @map("scheduled_start_at") @db.Timestamptz(3)
+  scheduledEndAt     DateTime       @map("scheduled_end_at") @db.Timestamptz(3)
+  status             CareTaskStatus @default(SCHEDULED)
+  riskLevel          TaskRiskLevel  @map("risk_level")
+  version            Int            @default(1)
+  completedAt        DateTime?      @map("completed_at") @db.Timestamptz(3)
+  manuallyEditedAt   DateTime?      @map("manually_edited_at") @db.Timestamptz(3)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  household          Household      @relation(fields: [householdId], references: [id], onDelete: Restrict)
+  pet                Pet            @relation(fields: [petId], references: [id], onDelete: Restrict)
+  plan               CarePlan       @relation(fields: [planId], references: [id], onDelete: Restrict)
+  assignee           User?          @relation("task_assignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  medicationVersion MedicationVersion? @relation(fields: [medicationVersionId], references: [id], onDelete: Restrict)
+  records            CareRecord[]
+  notifications      Notification[]
+
+  @@unique([planId, scheduledStartAt, occurrenceIndex])
+  @@index([householdId, scheduledStartAt, status])
+  @@index([petId, scheduledStartAt])
+  @@index([householdId, assigneeUserId, scheduledStartAt, status])
+  @@map("care_tasks")
+}
+
+model CareRecord {
+  id                String             @id @default(uuid()) @db.Uuid
+  taskId            String             @map("task_id") @db.Uuid
+  actorUserId       String             @map("actor_user_id") @db.Uuid
+  type              CareRecordType
+  validity          CareRecordValidity @default(VALID)
+  performedAt       DateTime           @map("performed_at") @db.Timestamptz(3)
+  source            String             @default("APP")
+  reasonCode        String?            @map("reason_code")
+  replacesRecordId  String?            @map("replaces_record_id") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  task              CareTask           @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  actor             User               @relation("record_actor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  replacesRecord    CareRecord?        @relation("record_corrections", fields: [replacesRecordId], references: [id], onDelete: Restrict)
+  replacementRecord CareRecord[]       @relation("record_corrections")
+  attachments       Attachment[]
+
+  @@index([taskId, validity])
+  @@index([actorUserId, performedAt])
+  @@map("care_records")
+}
+
+model Medication {
+  id          String              @id @default(uuid()) @db.Uuid
+  householdId String              @map("household_id") @db.Uuid
+  petId       String              @map("pet_id") @db.Uuid
+  name        String
+  version     Int                 @default(1)
+  archivedAt  DateTime?           @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  household   Household           @relation(fields: [householdId], references: [id], onDelete: Restrict)
+  pet         Pet                 @relation(fields: [petId], references: [id], onDelete: Restrict)
+  versions    MedicationVersion[]
+
+  @@index([householdId, petId, archivedAt])
+  @@map("medications")
+}
+
+model MedicationVersion {
+  id              String      @id @default(uuid()) @db.Uuid
+  medicationId    String      @map("medication_id") @db.Uuid
+  version         Int
+  doseValue       Decimal     @map("dose_value") @db.Decimal(12, 4)
+  doseUnit        String      @map("dose_unit")
+  administrationRoute String  @map("administration_route")
+  effectiveFrom   DateTime    @map("effective_from") @db.Timestamptz(3)
+  effectiveTo     DateTime?   @map("effective_to") @db.Timestamptz(3)
+  createdByUserId String      @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  medication      Medication  @relation(fields: [medicationId], references: [id], onDelete: Restrict)
+  createdBy       User        @relation("medication_version_creator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  plans           CarePlan[]
+  tasks           CareTask[]
+
+  @@unique([medicationId, version])
+  @@index([medicationId, effectiveFrom, effectiveTo])
+  @@map("medication_versions")
+}
+
+model IdempotencyRequest {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  requestId    String   @map("request_id") @db.Uuid
+  requestHash  String   @map("request_hash")
+  responseCode Int      @map("response_code")
+  responseBody Json     @map("response_body")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, requestId])
+  @@index([expiresAt])
+  @@map("idempotency_requests")
+}
+
+model ChangeEvent {
+  id           String    @id @default(uuid()) @db.Uuid
+  householdId  String    @map("household_id") @db.Uuid
+  seq          BigInt
+  resourceType String    @map("resource_type")
+  resourceId   String    @map("resource_id") @db.Uuid
+  resourceVer  Int       @map("resource_version")
+  changeType   String    @map("change_type")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, seq])
+  @@index([householdId, createdAt])
+  @@map("change_events")
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  aggregateType String       @map("aggregate_type")
+  aggregateId   String       @map("aggregate_id") @db.Uuid
+  eventType     String       @map("event_type")
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  availableAt   DateTime     @default(now()) @map("available_at") @db.Timestamptz(3)
+  processedAt   DateTime?    @map("processed_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
+}
+
+model Notification {
+  id              String             @id @default(uuid()) @db.Uuid
+  householdId     String             @map("household_id") @db.Uuid
+  petId           String?            @map("pet_id") @db.Uuid
+  taskId          String?            @map("task_id") @db.Uuid
+  recipientUserId String             @map("recipient_user_id") @db.Uuid
+  type            NotificationType
+  status          NotificationStatus @default(SCHEDULED)
+  scheduledAt     DateTime           @map("scheduled_at") @db.Timestamptz(3)
+  dedupeKey       String             @unique @map("dedupe_key")
+  payload         Json
+  attempts        Int                @default(0)
+  sentAt          DateTime?          @map("sent_at") @db.Timestamptz(3)
+  canceledAt      DateTime?          @map("canceled_at") @db.Timestamptz(3)
+  lastErrorCode   String?            @map("last_error_code")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  household       Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  pet             Pet?               @relation(fields: [petId], references: [id], onDelete: Cascade)
+  task            CareTask?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  recipient       User               @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledAt])
+  @@index([taskId, status])
+  @@index([recipientUserId, scheduledAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  householdId String       @map("household_id") @db.Uuid
+  petId       String?      @map("pet_id") @db.Uuid
+  taskType    CareTaskType? @map("task_type")
+  scopeKey    String       @map("scope_key")
+  enabled     Boolean      @default(true)
+  version     Int          @default(1)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household   Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  pet         Pet?         @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scopeKey])
+  @@index([householdId, userId])
+  @@map("notification_preferences")
+}
+
+model Product {
+  id           String      @id @default(uuid()) @db.Uuid
+  code         String      @unique
+  type         ProductType
+  platform     String
+  externalId   String      @map("external_id")
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  purchases    Purchase[]
+  entitlements Entitlement[]
+
+  @@unique([platform, externalId])
+  @@map("products")
+}
+
+model Purchase {
+  id                    String         @id @default(uuid()) @db.Uuid
+  userId                String         @map("user_id") @db.Uuid
+  householdId           String         @map("household_id") @db.Uuid
+  productId             String         @map("product_id") @db.Uuid
+  platform              String
+  externalTransactionId String         @unique @map("external_transaction_id")
+  receiptHash           String         @map("receipt_hash")
+  status                PurchaseStatus @default(PENDING)
+  purchasedAt           DateTime?      @map("purchased_at") @db.Timestamptz(3)
+  expiresAt             DateTime?      @map("expires_at") @db.Timestamptz(3)
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  household             Household      @relation(fields: [householdId], references: [id], onDelete: Restrict)
+  product               Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  entitlements          Entitlement[]
+
+  @@index([householdId, status])
+  @@map("purchases")
+}
+
+model Entitlement {
+  id          String            @id @default(uuid()) @db.Uuid
+  referenceKey String?          @unique @map("reference_key")
+  householdId String            @map("household_id") @db.Uuid
+  productId   String?           @map("product_id") @db.Uuid
+  purchaseId  String?           @map("purchase_id") @db.Uuid
+  source      EntitlementSource
+  startsAt    DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime?         @map("ends_at") @db.Timestamptz(3)
+  revokedAt   DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  household   Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  product     Product?          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  purchase    Purchase?         @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+
+  @@index([householdId, startsAt, endsAt, revokedAt])
+  @@map("entitlements")
+}
+
+model DeletionRequest {
+  id                String             @id @default(uuid()) @db.Uuid
+  requestedByUserId String             @map("requested_by_user_id") @db.Uuid
+  targetType        DeletionTargetType @map("target_type")
+  targetId          String             @map("target_id") @db.Uuid
+  status            DeletionStatus     @default(REQUESTED)
+  executeAfter      DateTime           @map("execute_after") @db.Timestamptz(3)
+  requestedAt       DateTime           @default(now()) @map("requested_at") @db.Timestamptz(3)
+  completedAt       DateTime?          @map("completed_at") @db.Timestamptz(3)
+  requestedBy       User               @relation(fields: [requestedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([status, executeAfter])
+  @@index([targetType, targetId])
+  @@map("deletion_requests")
+}
+
+model AuditLog {
+  id           String     @id @default(uuid()) @db.Uuid
+  householdId  String?    @map("household_id") @db.Uuid
+  actorUserId  String?    @map("actor_user_id") @db.Uuid
+  action       String
+  resourceType String     @map("resource_type")
+  resourceId   String     @map("resource_id") @db.Uuid
+  beforeData   Json?      @map("before_data")
+  afterData    Json?      @map("after_data")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  household    Household? @relation(fields: [householdId], references: [id], onDelete: SetNull)
+  actor        User?      @relation("audit_actor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, createdAt])
+  @@index([resourceType, resourceId, createdAt])
+  @@map("audit_logs")
+}
+
+model FeatureFlag {
+  id            String   @id @default(uuid()) @db.Uuid
+  key           String
+  scopeKey      String   @map("scope_key")
+  enabled       Boolean
+  lastRequestId String   @map("last_request_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([key, scopeKey])
+  @@index([scopeKey, key])
+  @@map("feature_flags")
+}
+
+model RateLimitBucket {
+  key             String   @id
+  windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(3)
+  count           Int      @default(1)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([updatedAt])
+  @@map("rate_limit_buckets")
+}
+
+model SecurityEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  type       String
+  keyHash    String   @map("key_hash")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([type, occurredAt])
+  @@map("security_events")
+}
+
+model AnalyticsEvent {
+  id          String             @id @default(uuid()) @db.Uuid
+  eventName   AnalyticsEventName @map("event_name")
+  userId      String?            @map("user_id") @db.Uuid
+  householdId String?            @map("household_id") @db.Uuid
+  platform    String
+  appVersion  String             @map("app_version")
+  occurredAt  DateTime           @map("occurred_at") @db.Timestamptz(3)
+  properties  Json?
+  receivedAt  DateTime           @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@index([eventName, occurredAt])
+  @@index([householdId, occurredAt])
+  @@map("analytics_events")
+}
+
+model ClientErrorEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  errorCode   String   @map("error_code")
+  screen      String
+  platform    String
+  appVersion  String   @map("app_version")
+  occurredAt  DateTime @map("occurred_at") @db.Timestamptz(3)
+  receivedAt  DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@index([errorCode, occurredAt])
+  @@map("client_error_events")
+}
+
+model Attachment {
+  id              String           @id @default(uuid()) @db.Uuid
+  householdId     String           @map("household_id") @db.Uuid
+  petId           String?          @map("pet_id") @db.Uuid
+  careRecordId    String?          @map("care_record_id") @db.Uuid
+  createdByUserId String           @map("created_by_user_id") @db.Uuid
+  requestId       String           @map("request_id") @db.Uuid
+  objectKey       String           @unique @map("object_key")
+  mediaType       String           @map("media_type")
+  sizeBytes       Int              @map("size_bytes")
+  sha256          String
+  status          AttachmentStatus @default(PENDING)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  readyAt         DateTime?        @map("ready_at") @db.Timestamptz(3)
+  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  household       Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  pet             Pet?             @relation(fields: [petId], references: [id], onDelete: Restrict)
+  careRecord      CareRecord?      @relation(fields: [careRecordId], references: [id], onDelete: Restrict)
+  createdBy       User             @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([createdByUserId, requestId])
+  @@index([householdId, createdAt])
+  @@map("attachments")
+}

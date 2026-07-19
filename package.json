@@ -1,0 +1,40 @@
+{
+  "name": "hepet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "和宠家庭宠物协作管家",
+  "packageManager": "npm@11.12.1",
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11 <12"
+  },
+  "workspaces": [
+    "packages/domain",
+    "packages/database",
+    "apps/api",
+    "apps/worker"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "eslint \"apps/**/*.ts\" \"packages/**/*.ts\" && npm run typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm run test && npm run build",
+    "dev:api": "npm run dev --workspace @hepet/api",
+    "dev:worker": "npm run dev --workspace @hepet/worker",
+    "openapi:generate": "npm run build && npm run openapi:generate --workspace @hepet/api",
+    "db:generate": "npm run db:generate --workspace @hepet/database",
+    "db:validate": "npm run db:validate --workspace @hepet/database",
+    "db:migrate": "npm run db:migrate --workspace @hepet/database",
+    "db:seed": "npm run db:seed --workspace @hepet/database"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "eslint": "9.39.1",
+    "prettier": "3.9.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.64.0"
+  }
+}

@@ -1,0 +1,28 @@
+groups:
+  - name: hepet-api
+    rules:
+      - alert: HepetApiHighErrorRate
+        expr: sum(rate(hepet_http_request_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(hepet_http_request_duration_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: '和宠 API 5xx 比例超过 2%' }
+      - alert: HepetApiSlowP95
+        expr: histogram_quantile(0.95, sum by (le) (rate(hepet_http_request_duration_seconds_bucket[10m]))) > 2
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: '和宠 API P95 超过 2 秒' }
+      - alert: HepetOutboxBacklog
+        expr: hepet_outbox_backlog > 100
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: '和宠 Outbox 积压超过 100' }
+      - alert: HepetNotificationFailures
+        expr: hepet_failed_notifications > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: '和宠存在失败通知' }
+      - alert: HepetDeletionBlocked
+        expr: hepet_blocked_deletions > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: '和宠存在阻塞的数据删除请求' }

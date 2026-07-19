@@ -1,0 +1,59 @@
+import { GoneException } from '@nestjs/common';
+import { PrismaService } from '@hepet/database';
+import { SyncService } from './sync.service';
+
+const userId = '11111111-1111-4111-8111-111111111111';
+const householdId = '22222222-2222-4222-8222-222222222222';
+
+describe('SyncService', () => {
+  it('returns ordered events and string cursors without BigInt serialization loss', async () => {
+    const prisma = {
+      membership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership' }) },
+      household: { findUnique: jest.fn().mockResolvedValue({ changeSeq: 3n }) },
+      changeEvent: {
+        findFirst: jest.fn().mockResolvedValue({ seq: 1n }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            seq: 2n,
+            resourceType: 'CARE_TASK',
+            resourceId: '33333333-3333-4333-8333-333333333333',
+            resourceVer: 2,
+            changeType: 'COMPLETED',
+            createdAt: new Date('2026-07-18T08:03:00.000Z'),
+          },
+          {
+            seq: 3n,
+            resourceType: 'MEMBERSHIP',
+            resourceId: '44444444-4444-4444-8444-444444444444',
+            resourceVer: 1,
+            changeType: 'JOINED',
+            createdAt: new Date('2026-07-18T08:04:00.000Z'),
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const response = await new SyncService(prisma).changes(userId, householdId, {
+      after: '1',
+      limit: 100,
+    });
+
+    expect(response.events.map((event) => event.seq)).toEqual(['2', '3']);
+    expect(response.nextCursor).toBe('3');
+    expect(response.hasMore).toBe(false);
+  });
+
+  it('requires a fresh snapshot when retention has created a cursor gap', async () => {
+    const prisma = {
+      membership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership' }) },
+      household: { findUnique: jest.fn().mockResolvedValue({ changeSeq: 8n }) },
+      changeEvent: {
+        findFirst: jest.fn().mockResolvedValue({ seq: 5n }),
+      },
+    } as unknown as PrismaService;
+
+    await expect(
+      new SyncService(prisma).changes(userId, householdId, { after: '1' }),
+    ).rejects.toBeInstanceOf(GoneException);
+  });
+});

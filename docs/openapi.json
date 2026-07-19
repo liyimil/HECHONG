@@ -1,0 +1,2328 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "operationId": "HealthController_getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "status": "ok",
+                    "service": "api",
+                    "timestamp": "2026-07-18T08:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check whether the API process is healthy",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/auth/oauth/config": {
+      "get": {
+        "operationId": "AuthController_oauthConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Return login providers configured for this deployment",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/oauth/apple/nonce": {
+      "post": {
+        "operationId": "AuthController_createAppleNonce",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Issue a short-lived, single-use nonce for Sign in with Apple",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/oauth/wechat": {
+      "post": {
+        "operationId": "AuthController_wechat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechatOAuthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Validate a WeChat code on the server and create a device session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/oauth/apple": {
+      "post": {
+        "operationId": "AuthController_apple",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppleOAuthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Validate Apple code, signed identity token and nonce on the server",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/identities/wechat": {
+      "post": {
+        "operationId": "AuthController_bindWechat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindWechatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bind a freshly verified WeChat identity to the current account",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/identities": {
+      "get": {
+        "operationId": "AuthController_identities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List external login methods bound to the current account",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/identities/apple": {
+      "post": {
+        "operationId": "AuthController_bindApple",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindAppleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bind a freshly verified Apple identity to the current account",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/identities/{provider}": {
+      "delete": {
+        "operationId": "AuthController_unlinkIdentity",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unlink a login identity without removing the last login method",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/sms/request": {
+      "post": {
+        "operationId": "AuthController_requestSmsCode",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestSmsCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "summary": "Request a one-time SMS verification code",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/sms/verify": {
+      "post": {
+        "operationId": "AuthController_verifySmsCode",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Verify an SMS code and create a device session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Rotate a refresh token and issue a new access token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke the current device session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/households": {
+      "post": {
+        "operationId": "HouseholdsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHouseholdDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a household for the current user",
+        "tags": [
+          "households"
+        ]
+      },
+      "get": {
+        "operationId": "HouseholdsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List households visible to the current user",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/v1/households/{householdId}": {
+      "get": {
+        "operationId": "HouseholdsController_get",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get one visible household",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/delete": {
+      "post": {
+        "operationId": "HouseholdsController_delete",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteHouseholdDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request creator-only household deletion after export acknowledgement",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/pets": {
+      "post": {
+        "operationId": "PetsController_create",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a pet to a managed household",
+        "tags": [
+          "pets"
+        ]
+      },
+      "get": {
+        "operationId": "PetsController_list",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List pets visible in a household",
+        "tags": [
+          "pets"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/pets/{petId}": {
+      "patch": {
+        "operationId": "PetsController_update",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "petId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a pet using optimistic concurrency",
+        "tags": [
+          "pets"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/pets/{petId}/delete": {
+      "post": {
+        "operationId": "PetsController_delete",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "petId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletePetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Soft-delete a pet while preserving all care history and audit data",
+        "tags": [
+          "pets"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/entitlement": {
+      "get": {
+        "operationId": "EntitlementsController_current",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read server-authoritative household tier and limits",
+        "tags": [
+          "entitlements"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-plans": {
+      "post": {
+        "operationId": "CarePlansController_create",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCarePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a daily fixed care plan and its next fourteen tasks",
+        "tags": [
+          "care-plans"
+        ]
+      },
+      "get": {
+        "operationId": "CarePlansController_list",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List care plans visible in a household",
+        "tags": [
+          "care-plans"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-plans/{planId}": {
+      "patch": {
+        "operationId": "CarePlansController_update",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "planId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCarePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Modify, pause or resume a plan without rewriting task history",
+        "tags": [
+          "care-plans"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-tasks": {
+      "get": {
+        "operationId": "CareTasksController_list",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List task instances in a household time range",
+        "tags": [
+          "care-tasks"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-tasks/{taskId}/complete": {
+      "post": {
+        "operationId": "CareTasksController_complete",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteCareTaskDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atomically complete a task with an idempotency key",
+        "tags": [
+          "care-tasks"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-tasks/{taskId}/skip": {
+      "post": {
+        "operationId": "CareTasksController_skip",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipCareTaskDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Skip a task with an auditable reason",
+        "tags": [
+          "care-tasks"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-tasks/{taskId}": {
+      "patch": {
+        "operationId": "CareTasksController_update",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCareTaskDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Override or cancel one task without changing its plan",
+        "tags": [
+          "care-tasks"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-tasks/{taskId}/extra-executions": {
+      "post": {
+        "operationId": "CareTasksController_extraExecution",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExtraExecutionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Append a confirmed extra execution without replacing the primary fact",
+        "tags": [
+          "care-tasks"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-tasks/{taskId}/audit": {
+      "get": {
+        "operationId": "CareTasksController_audit",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the ordered completion, revocation, correction and extra chain",
+        "tags": [
+          "care-tasks"
+        ]
+      }
+    },
+    "/v1/internal/feature-flags/{key}": {
+      "put": {
+        "operationId": "FeatureFlagsController_set",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFeatureFlagDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Set an audited environment, household or user feature override",
+        "tags": [
+          "internal-feature-flags"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-records/{recordId}/revoke": {
+      "post": {
+        "operationId": "CareRecordsController_revoke",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeCareRecordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a record while preserving its audit chain",
+        "tags": [
+          "care-records"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/care-records/{recordId}/correct": {
+      "post": {
+        "operationId": "CareRecordsController_correct",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectCareRecordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Supersede a completion record with a corrected fact",
+        "tags": [
+          "care-records"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/invitations": {
+      "post": {
+        "operationId": "InvitationsController_create",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvitationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a time-limited high-entropy invitation and six-digit code",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/invitations/{invitationId}/revoke": {
+      "post": {
+        "operationId": "InvitationsController_revoke",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invitationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeInvitationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke an invitation immediately",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/v1/invitations/preview": {
+      "get": {
+        "operationId": "InvitationsController_preview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Preview only the non-sensitive household invitation context",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/v1/invitations/accept": {
+      "post": {
+        "operationId": "InvitationsController_accept",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Join a household with a valid invitation",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/members": {
+      "get": {
+        "operationId": "MembersController_list",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active household members",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/members/{memberUserId}/role": {
+      "patch": {
+        "operationId": "MembersController_updateRole",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberUserId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMemberRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a member role with optimistic concurrency",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/members/{memberUserId}/revoke": {
+      "post": {
+        "operationId": "MembersController_revoke",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberUserId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeMemberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke household access immediately",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/sync/changes": {
+      "get": {
+        "operationId": "SyncController_changes",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read ordered household changes after a durable cursor",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/sync/snapshot": {
+      "get": {
+        "operationId": "SyncController_snapshot",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download a bounded household snapshot after cursor expiry",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/notification-preferences": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List current user notification preference overrides",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "operationId": "NotificationsController_set",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNotificationPreferenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set a household, pet or task-type notification preference",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/{notificationId}/snooze": {
+      "post": {
+        "operationId": "NotificationActionsController_snooze",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeNotificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create one deduplicated follow-up reminder",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/devices/current/push/register": {
+      "post": {
+        "operationId": "DevicesController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPushDeviceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register or rotate the current device push identifier",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/v1/devices/current/push/unregister": {
+      "post": {
+        "operationId": "DevicesController_unregister",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnregisterPushDeviceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove push delivery capability from the current device",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/v1/devices": {
+      "get": {
+        "operationId": "DeviceManagementController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List login devices without exposing token material",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/v1/devices/{deviceId}/revoke": {
+      "post": {
+        "operationId": "DeviceManagementController_revoke",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeDeviceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke another device and its refresh token immediately",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/medications": {
+      "get": {
+        "operationId": "MedicationsController_list",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "petId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List medication definitions and immutable versions for one pet",
+        "tags": [
+          "medications"
+        ]
+      },
+      "post": {
+        "operationId": "MedicationsController_create",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMedicationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create medication and its first immutable dose version",
+        "tags": [
+          "medications"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/medications/{medicationId}/versions": {
+      "post": {
+        "operationId": "MedicationsController_createVersion",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "medicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMedicationVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Append a dose version without changing historical task snapshots",
+        "tags": [
+          "medications"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/exports/care-data.csv": {
+      "get": {
+        "operationId": "ExportsController_csv",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download an authenticated complete CSV export without a public link",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/v1/account/deletion": {
+      "post": {
+        "operationId": "AccountController_delete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestAccountDeletionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request deletion of only the authenticated user account",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/account/privacy-consent/withdraw": {
+      "post": {
+        "operationId": "AccountController_withdrawPrivacyConsent",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawPrivacyConsentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Withdraw the current privacy consent and stop third-party push use",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/purchases/configuration": {
+      "get": {
+        "operationId": "PurchasesController_configuration",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get StoreKit product identifiers and the household account token",
+        "tags": [
+          "purchases"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/purchases/apple/verify": {
+      "post": {
+        "operationId": "PurchasesController_verifyApple",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyApplePurchaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Verify a StoreKit 2 signed transaction and grant household access",
+        "tags": [
+          "purchases"
+        ]
+      }
+    },
+    "/v1/telemetry/events": {
+      "post": {
+        "operationId": "AnalyticsController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAnalyticsEventDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a whitelisted product event without free text",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/v1/telemetry/client-errors": {
+      "post": {
+        "operationId": "AnalyticsController_error",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClientErrorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a structured client error without stack or cached data",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/attachments/upload-intents": {
+      "post": {
+        "operationId": "AttachmentsController_create",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadIntentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a constrained private-object upload form",
+        "tags": [
+          "attachments"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/attachments/{attachmentId}/complete": {
+      "post": {
+        "operationId": "AttachmentsController_complete",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Verify object metadata and mark a private attachment ready",
+        "tags": [
+          "attachments"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/attachments/{attachmentId}/download": {
+      "get": {
+        "operationId": "AttachmentsController_download",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a five-minute private download URL",
+        "tags": [
+          "attachments"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/today": {
+      "get": {
+        "operationId": "DashboardController_today",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Load the complete today screen in one household request",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
+    "/v1/households/{householdId}/timeline": {
+      "get": {
+        "operationId": "DashboardController_timeline",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the most recent 30 days of auditable household activity",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "和宠 API",
+    "description": "家庭宠物协作管家MVP API",
+    "version": "1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "WechatOAuthDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "AppleOAuthDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "BindWechatDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "BindAppleDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RequestSmsCodeDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "VerifySmsCodeDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RefreshSessionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateHouseholdDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "DeleteHouseholdDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreatePetDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdatePetDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "DeletePetDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateCarePlanDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateCarePlanDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CompleteCareTaskDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SkipCareTaskDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateCareTaskDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateExtraExecutionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SetFeatureFlagDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RevokeCareRecordDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CorrectCareRecordDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateInvitationDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RevokeInvitationDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "AcceptInvitationDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateMemberRoleDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RevokeMemberDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SetNotificationPreferenceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SnoozeNotificationDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RegisterPushDeviceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UnregisterPushDeviceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RevokeDeviceDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateMedicationDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateMedicationVersionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RequestAccountDeletionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "WithdrawPrivacyConsentDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "VerifyApplePurchaseDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateAnalyticsEventDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateClientErrorDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateUploadIntentDto": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  }
+}
