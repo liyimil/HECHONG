@@ -6,7 +6,8 @@
 
 | 能力 | 证据 | 状态 |
 | --- | --- | --- |
-| Node格式、类型、单测、构建 | `RUN_DATABASE_INTEGRATION=1 npm run check`；API 32个suite/74项、Worker 6个suite/8项 | 自动化通过 |
+| Node格式、类型、单测、构建 | `RUN_DATABASE_INTEGRATION=1 npm run check`；API 33个suite/75项、Worker 6个suite/8项 | 自动化通过 |
+| API纵向HTTP闭环 | 真实NestJS AppModule、Guard、Prisma和PostgreSQL完成两账号短信登录、家庭/宠物/计划、今日、幂等完成、时间线、邀请加入和游标增量同步；仅替换外部短信发送Provider | 本机自动化通过；移动真机到staging的端到端仍待验收 |
 | Flutter静态检查、组件与Android集成测试 | `flutter analyze`零问题；9项单元/Widget测试；Android 15 AOSP ATD上2项`integration_test`覆盖创建家庭/宠物/首计划、今日完成、生成邀请以及受邀加入 | 本机自动化通过；Hosted CI与厂商真机待验收 |
 | PostgreSQL空库迁移 | PostgreSQL 17.10空库执行2个迁移，Prisma状态最新，32张public表和关键部分唯一索引存在 | 本机自动化通过 |
 | 高风险数据库并发 | PostgreSQL 17.10执行50个不同请求；1个成功、49个均为409/`TASK_ALREADY_COMPLETED`，仅1条有效完成记录 | 本机自动化通过 |
@@ -16,7 +17,7 @@
 | Android/iOS持续构建 | 2026-07-19本机Android Debug APK构建、签名和Manifest校验通过；CI含Android ATD集成测试、Debug APK与iOS无签名Debug App任务 | Android本机自动化通过；iOS与Hosted CI待验收 |
 | Android权限最小化 | 最终APK仅保留网络、通知、角标、支付和JPush必要权限；定位、电话状态、全应用查询和旧存储权限均不存在，CI会检查最终APK防止依赖升级回归 | 自动化通过 |
 | 权限边界 | 授权边界静态测试及各服务权限测试 | 自动化通过 |
-| 完成后停止通知 |任务事务取消+Worker发送前重检测试 | 自动化通过 |
+| 完成后停止通知 | 任务事务取消+Worker发送前重检测试 | 自动化通过 |
 | 高风险能力回滚 | `EXTRA_EXECUTION` 环境/家庭/用户三层开关、内部密钥、审计及服务测试 | 自动化通过 |
 | 隐私撤回 | 服务端撤回留痕、清除推送标识；客户端停止SDK并清除会话 | 自动化通过 |
 | 计划提醒与责任分配 | 日/周/月/单次、结束日期、四种负责人模式、计划级5/15/30分钟可配置提醒 | 自动化通过 |

@@ -1,133 +1,654 @@
-# 和宠 MVP 开发交接
+# 和宠 MVP——AI 完整交接文档
 
 更新时间：2026-07-19
-交接状态：代码候选版已完成本机自动化验证并建立本地Git基线，适合转交至远端托管、Hosted CI、staging和真机验收；**尚不具备公开发布条件**。
 
-## 1. 当前结论
+仓库：`C:\Users\asus\Desktop\github\和宠`
 
-- MVP G0～G9所需的应用、API、Worker、数据库迁移、自动测试、CI定义、部署模板和验收手册均已落入仓库。
-- Android优先路线已从“只有源码”推进到“本机Debug APK构建、Manifest校验以及Android 15模拟器核心流程集成测试通过”。
-- PostgreSQL 17.10空库迁移和50并发用药防重已在真实数据库执行通过，不再只是待CI脚本。
-- PostgreSQL 17逻辑备份已恢复到隔离数据库并完成Schema、关系、所有权与应用角色校验；云RDS PITR仍待外部环境。
-- API与Worker已在本机同时连接真实PostgreSQL和隔离Redis DB 15启动，健康检查、401授权边界及BullMQ队列/调度/投递初始化均通过；测试产生的Redis键已清理。
-- iOS源码持续保留，但当前Windows环境无法执行Xcode、签名、APNs或TestFlight验收。
-- 微信登录与Sign in with Apple已实现服务端验证、账号绑定和客户端入口；真实平台凭据与真机授权仍属外部验收。
-- 本地`main`分支已建立根提交`40ad3e5`（`feat: establish Hepet MVP baseline`），提交前已排除本地环境、工具缓存、构建产物和疑似密钥；当前尚未配置远端。
-- 当前最重要的下一步不是继续扩展功能，而是将基线推送到受控远端，并让Hosted CI、staging和真实设备给出证据。
+交接对象：下一位继续实施、验证和发布“和宠”MVP的AI或工程师
 
-完整逐项目状态见[实施状态](./IMPLEMENTATION_STATUS.md)，发布门禁见[发布验收记录](./RELEASE_ACCEPTANCE.md)。
+当前结论：**代码候选版已完成大量本机自动化验证，但尚未满足公开测试/发布的全部外部门禁。**
 
-## 2. 本次收尾完成内容
+---
 
-### Android构建
+## 0. 接手后先做什么
 
-- 安装并校验Android Command-line Tools，接受SDK许可证。
-- 安装Android SDK Platform 36、Build Tools 36.0.0、Platform Tools、NDK 28.2.13676358和CMake 3.22.1。
-- 将Android构建组合调整为AGP 8.11.1、Gradle 8.13和Kotlin 2.2.20，使旧版JPush Flutter插件可在API 36工程中构建。
-- 修复AGP下可空`applicationId`不能直接写入Manifest placeholder的问题，统一使用`com.hepet.hepet`常量。
-- CI在构建APK后检查包名、target SDK与禁止权限，防止第三方依赖升级重新引入敏感权限。
-- 新增Android `integration_test`，覆盖创建家庭/宠物/首计划、今日完成、生成邀请及受邀加入；本地Android 15 AOSP ATD 2项通过，CI已接入同类模拟器。
-- 集成测试发现邀请弹窗二维码的intrinsic layout崩溃；已通过固定二维码布局边界修复并在设备复测通过。
-- 固定Flutter `integration_test`引入的AndroidX Test动态依赖，普通APK已通过Gradle离线构建，避免每次联网解析`1.2+`/`3.3+`。
-- 构建成功：`apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`。
+不要先改代码。按以下顺序建立上下文：
 
-### 权限合规
+1. 阅读本文件。
+2. 阅读[任务与配置清单](./TASK_CHECKLIST.md)，确认已完成、部分完成和未完成项。
+3. 阅读[实施计划](./IMPLEMENTATION_PLAN.md)、[架构文档](./ARCHITECTURE.md)、[技术选型](./TECHNOLOGY_SELECTION.md)。这三份文档是目标和技术边界的最高优先级本地依据。
+4. 阅读[实施状态](./IMPLEMENTATION_STATUS.md)与[发布验收记录](./RELEASE_ACCEPTANCE.md)，不得把源码存在或模拟器通过写成真机/生产通过。
+5. 执行以下只读命令确认工作区和外部状态：
 
-最终APK检查曾发现JPush 6.1.0自动合入以下非MVP权限：定位、后台定位、电话状态、查询全部应用、读写旧外部存储。应用层已明确移除并重新构建验证。
+```powershell
+Set-Location 'C:\Users\asus\Desktop\github\和宠'
+git status --short
+git log -5 --oneline --decorate
+git remote -v
+node --version
+npm --version
+```
 
-最终Debug APK保留的权限为：
+6. 若工作区有未提交变更，先审阅差异，不得覆盖或重置用户/前任AI的工作。
+7. 从本文件第12节的“推荐接手顺序”继续，不要重复已经有强证据的工作。
 
-- 网络与网络状态；
-- Android 13+通知；
-- Wi-Fi状态与华为角标；
-- Google Play Billing；
-- Android动态Receiver保护权限；
-- JPush应用私有权限。
+预期交接状态是：`main`分支、本地提交存在、没有Git远端；若实际状态不同，以命令输出为准。
 
-### 本机验证证据
+---
 
-| 项目 | 结果 |
+## 1. 产品目标与不可偏离的边界
+
+“和宠”是多人养宠家庭的实时照护协作工具，核心只解决：
+
+1. 今天还有什么没做？
+2. 刚才是谁做的？
+3. 这件事会不会被重复做？
+
+MVP必须形成以下真实闭环：
+
+- 手机号登录，创建家庭和宠物；
+- 创建喂食、遛狗、换水、清理猫砂和用药计划；
+- 今日页一键完成，并在家庭成员间增量同步；
+- 通知未完成任务，完成后停止本轮提醒；
+- 高风险用药在并发、重试、离线条件下不能自动产生第二次有效完成；
+- 最近30天时间线、基础CSV导出、账号注销；
+- Android优先真机验收，iOS持续可构建；
+- 最终能交给30个真实家庭连续测试14天。
+
+明确非目标：社区、商城、AI诊断、保险、GPS、智能硬件、上门服务撮合、复杂记账和宠物内容流。不要为了“完善产品”引入这些能力。
+
+完成标准不是页面存在，而是真实设备、真实网络、真实并发和真实外部服务满足文档验收条件。
+
+---
+
+## 2. 技术架构与代码地图
+
+### 2.1 技术路线
+
+```text
+Flutter 3.44.6 / Dart 3.12.2
+  Riverpod + GoRouter + Dio + Drift + Socket.IO client
+  Android优先；iOS工程持续维护
+        ↓ REST / OpenAPI + Socket轻量提示
+Node.js 24 LTS + NestJS 11 模块化单体
+        ↓
+PostgreSQL 17 + Prisma 6（最终事实来源、事务、约束、Outbox）
+Redis协议服务 + BullMQ 5（延迟任务、重试、通知和后台作业）
+        ↓
+JPush / APNs / Android厂商通道
+阿里云ECS、RDS、Tair、OSS、SLS（计划中的生产环境，尚未创建）
+```
+
+不使用MySQL的原因不是“不支持”，而是既定架构已经依赖PostgreSQL的事务、部分唯一索引、`timestamptz`、数组/JSON和并发约束；改主数据库必须新增ADR和迁移方案。Redis已经纳入架构，但不能代替PostgreSQL保存任务最终状态，也不能用Redis锁代替高风险数据库条件更新。
+
+### 2.2 仓库结构
+
+| 路径 | 作用 |
 | --- | --- |
-| APK路径 | `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk` |
-| APK大小 | 208,721,328 bytes（通用Debug包） |
+| `apps/mobile` | Flutter Android/iOS客户端 |
+| `apps/api` | NestJS REST、认证、家庭、任务、同步、权益等模块 |
+| `apps/worker` | BullMQ通知调度/投递、数据保留、删除和对象清理 |
+| `packages/database` | Prisma Schema、迁移、数据库模块 |
+| `packages/domain` | 服务端共享领域类型/计划基础 |
+| `.github/workflows` | CI与备份恢复演练工作流 |
+| `deploy` | Prometheus告警、S3生命周期、产品验证SQL |
+| `tests/load` | k6性能测试脚本 |
+| `docs/evidence` | 已执行验证的证据记录 |
+
+### 2.3 API模块
+
+已存在并装入`AppModule`：
+
+- `auth`：短信、Access/Refresh Token、微信、Apple、身份绑定；
+- `households`、`members`、`invitations`、`pets`；
+- `care-plans`、`care-tasks`、`care-records`、`medications`；
+- `dashboard`：今日聚合与时间线；
+- `sync`、`realtime`：游标增量、快照和Socket提示；
+- `notifications`、`devices`；
+- `entitlements`、`purchases`、`exports`；
+- `account`、`attachments`、`analytics`；
+- `feature-flags`、`security`、`observability`。
+
+服务端使用`/v1`前缀、统一错误体、请求ID、ValidationPipe、Helmet、CORS和生产HTTPS强制。PostgreSQL是最终状态来源；ChangeEvent用于可恢复增量同步，Outbox用于异步副作用。
+
+---
+
+## 3. 已完成的主要工作
+
+详细逐ID状态见[任务与配置清单](./TASK_CHECKLIST.md)。这里记录已经做过的工程工作，避免下一位重复实施。
+
+### 3.1 G0 工程基线
+
+- 初始化Monorepo、NestJS API/Worker、Flutter双端和Prisma工程。
+- 固定Node 24、npm 11、PostgreSQL 17、Prisma 6和锁文件。
+- 建立Docker Compose PostgreSQL 17/Redis 8定义、`.env.example`和环境快速失败校验。
+- 建立`/v1`、OpenAPI生成及版本控制文件`docs/openapi.json`。
+- 建立GitHub Actions：Node检查、真实PostgreSQL迁移/集成测试、Android模拟器集成测试与APK构建、macOS iOS无签名构建。
+- 建立请求ID、结构化日志白名单、指标、功能开关、内部管理员密钥和审计。
+- 建立本地Git基线；历史提交至少包含：
+  - `40ad3e5 feat: establish Hepet MVP baseline`
+  - `144f2d6 docs: update handoff after baseline commit`
+- 当前没有配置Git远端，也没有Hosted CI执行记录。
+
+### 3.2 G1 账号、家庭、宠物
+
+- 短信验证码挑战：5分钟、一次性、防枚举、手机号/IP/挑战限流。
+- 短Access Token、Refresh Token旋转、重放后设备撤销。
+- 设备管理、推送标识加密存储、设备撤销。
+- 隐私同意版本、撤回入口；第三方SDK延迟初始化。
+- 创建家庭与CREATOR Membership同事务；宠物增删改与默认头像。
+- Flutter新用户引导与受邀加入路径。
+- 微信OAuth服务端换码/校验、账号绑定冲突保护、客户端入口和手机号回退。
+- Sign in with Apple JWS/nonce/code exchange、隐藏邮箱subject身份、绑定和加密provider refresh token。
+- 微信、Apple真实平台凭据与真机授权尚未验收。
+
+### 3.3 G2 计划、任务和记录
+
+- CarePlan/CareTask/CareRecord、风险等级、负责人模式和时区模型。
+- 日固定、时间窗口、周、月、单次、结束日期；未来14天生成。
+- 月底、闰年、幂等生成，修改/暂停/恢复只重建未来未触碰任务。
+- 完成、跳过、撤销、纠正和额外执行；版本、审计、ChangeEvent和Outbox同事务。
+- 服务端幂等键`(user_id, request_id)`和任务实例唯一约束。
+- 高风险任务条件更新和数据库部分唯一索引；没有通用`force=true`绕过口。
+
+### 3.4 G3 移动端今日和时间线
+
+- 四Tab：今日、时间线、宠物、我的。
+- 今日聚合、宠物筛选、进度、紧急任务、最近动态、任务责任与状态图文。
+- 一键乐观完成、5秒撤销、执行人/时间、风险分级重复提示。
+- 时间线稳定游标和30天/永久历史权益显示。
+- 计划配置UI支持模板、日/周/月/单次、时间窗口、负责人和提醒偏移。
+- Drift缓存最近7天、持久离线队列、加载/错误/空状态。
+- 系统深色/高对比主题、44pt点击区、Semantics和大字体测试。
+- 真机100ms反馈、双端读屏和对比度仍需人工设备验收。
+
+### 3.5 G4 家庭协作和同步
+
+- 邀请使用高熵Token和HMAC摘要；六位码、24小时过期、使用次数和限流。
+- 邀请预览只返回家庭名、宠物公开信息和角色；二维码仅编码邀请链接。
+- 创建者、管理员、成员、只读角色；成员改角色、移除后立即拒绝新请求。
+- 全体、单人、多人候选、主备负责人。
+- 家庭`change_seq`、ChangeEvent游标增量、过期游标快照。
+- Socket.IO只发送家庭变更游标提示，不传医疗备注或完整业务数据。
+- 客户端前台恢复、写后、Socket后按持久游标补齐；可靠性不依赖Socket补发。
+- 两账号双真机3秒P95仍需staging和设备。
+
+### 3.6 G5 通知闭环
+
+- 首条计划后才申请通知权限，首次启动不申请。
+- JPush设备注册、令牌更新/失效、Notification去重键。
+- 计划级提前、到期、逾期和管理员升级提醒。
+- Outbox→BullMQ，Worker崩溃/重启恢复和未来24小时通知重建。
+- 任务完成事务取消未发送通知；Worker发送前再次检查任务、权限、偏好和去重。
+- 同分钟普通通知合并；用药不合并。
+- Android/iOS快捷动作：普通完成、稍后10分钟；高风险进入App确认。
+- 家庭/宠物/任务类型通知偏好。
+- 真实JPush、厂商通道、APNs和TestFlight未验收。
+
+### 3.7 G6 用药安全与离线
+
+- Medication不可变版本、剂量/单位/给药途径和任务快照。
+- 50个不同请求同时完成一个高风险任务：真实PostgreSQL仅1个成功、49个稳定409，只有1条有效记录。
+- 100次相同`requestId`并发重试：返回同一业务结果，幂等行、记录、ChangeEvent、Outbox和AuditLog各1条。
+- 已完成冲突返回原执行人和时间；额外执行要求管理员确认和原因，不覆盖主事实。
+- 中低风险追加记录与任务主状态分离。
+- Drift队列状态：PENDING/SYNCING/SYNCED/CONFLICT/FAILED；杀进程后保留原requestId。
+- 高风险离线显示“未与家庭同步”，冲突页并列服务端事实与本地操作，不自动制造第二次有效用药。
+- 成员权限收回后清缓存并拒绝离线补交。
+
+### 3.8 G7 权益、导出和生命周期
+
+- Product/Purchase/Entitlement和服务端权益上限。
+- 免费版宠物、成员、计划、历史、药物限制；旧客户端也不能绕过。
+- 权益到期只限制新增高级能力，不锁已有历史。
+- 内部限时测试赋权，可让封测不依赖真实支付。
+- StoreKit 2购买/恢复客户端、JWS服务端验签和先验签后完成交易顺序。
+- Android支付ADR明确封测不接假支付，提审前按渠道实现PaymentProvider。
+- CSV导出、宠物/家庭删除、账号注销和设备撤销。
+- StoreKit沙盒、退款和真实商品尚未验收。
+
+### 3.9 G8 安全、合规和可观测性
+
+- production强制HTTPS、Helmet安全头、代理跳数和CORS白名单。
+- 家庭资源授权边界、验证码/邀请限流和安全事件。
+- 私有S3接口、类型/大小限制、限时签名流程。
+- 第三方SDK清单和同意后初始化。
+- 固定枚举产品埋点和客户端错误白名单，不接受自由文本、药名或附件内容。
+- Prometheus指标：API、同步、通知、重复率、队列积压；告警规则与运维手册。
+- 数据保留策略、Worker清理、账户/家庭异步删除。
+- PostgreSQL 17逻辑备份已恢复至隔离库，Schema、32张表、关系、所有权和应用角色通过，测得RTO 0.310秒。
+- 正式域名、真实Bucket、告警到人、云RDS PITR、staging/production隔离未验收。
+
+### 3.10 G9 质量和封测准备
+
+- Android 15 AOSP ATD执行2条Flutter集成测试，覆盖：
+  - 登录后创建家庭、宠物、首条计划；今日页进度0/1→完成后1/1；生成邀请二维码/家庭码；
+  - 受邀用户预览家庭/宠物、接受邀请并进入今日页。
+- 集成测试发现并修复邀请AlertDialog中`QrImageView` intrinsic layout崩溃，二维码固定为180×180。
+- 新增真实PostgreSQL的API纵向HTTP集成测试，覆盖两账号短信登录、家庭、宠物、计划、今日、幂等完成、时间线、邀请预览/加入和ChangeEvent增量同步。
+- k6脚本、封测招募/指引/反馈工具包、审核清单和产品验证SQL已准备。
+- Android厂商真机、iOS设备、弱网、staging性能、审核材料和30户14天真实测试仍未执行。
+
+---
+
+## 4. Android专项工作与当前制品
+
+### 4.1 已做的构建修复
+
+- Android：AGP 8.11.1、Gradle 8.13、Kotlin 2.2.20、JDK 17。
+- compile/target SDK 36，min SDK 24；NDK 28.2.13676358，CMake 3.22.1。
+- 稳定`applicationId`为`com.hepet.hepet`，解决可空ID不能作为Manifest placeholder的问题。
+- 固定`integration_test`带来的动态AndroidX依赖：runner 1.6.2、rules 1.6.1、espresso-core 3.6.1；普通APK已通过Gradle离线构建。
+- JPush 6.1.0曾合入定位、后台定位、电话状态、查询全部应用和旧存储权限；主Manifest已显式移除，CI会检查最终APK。
+- Release构建缺任一签名环境变量会快速失败，不会意外生成未签名“正式包”。
+
+### 4.2 本地Debug APK证据
+
+| 项目 | 值 |
+| --- | --- |
+| 路径 | `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`（已被Git忽略） |
+| 大小 | 208,721,328 bytes |
 | SHA-256 | `026396E74DCCEA602D947E4AF2058084A57A608033C376A550F013FCDF89A646` |
 | 包名 | `com.hepet.hepet` |
-| 版本 | `1.0.0`，versionCode `1` |
+| 版本 | `1.0.0` / versionCode 1 |
 | SDK | min 24，compile/target 36 |
-| 签名 | Android Debug证书，APK Signature Scheme v2校验通过 |
-| 禁止权限 | 定位、电话状态、查询全部应用、读写旧外部存储均不存在 |
-| Dart格式 | 48个文件，0个变更 |
-| Flutter analyze | 0问题 |
-| Flutter test | 9项全部通过 |
-| Android integration_test | Android 15 AOSP ATD，2项核心流程全部通过 |
-| Node回归 | 本次执行通过：API 32个suite/74项测试（含真实PostgreSQL并发）；Worker 6个suite/8项测试；格式、构建、lint、typecheck通过 |
-| PostgreSQL迁移 | 17.10空库完成2个迁移，32张public表，Prisma状态最新 |
-| 高风险并发 | 50个不同请求中1个成功、49个均为409/`TASK_ALREADY_COMPLETED`，仅1条有效记录 |
-| 请求幂等并发 | 100次相同`requestId`均返回同一业务结果；幂等行、记录、变更、Outbox和审计各1条 |
+| 签名 | Android Debug证书；APK Signature Scheme v2通过 |
+| 禁止权限 | 定位、电话状态、全应用查询、读写旧外部存储均不存在 |
 
-APK是本地调试证据，不是可发布制品；正式包必须使用产品方Android签名、正式API地址和真实JPush/微信配置重新构建。
+这只是本地调试证据，不是可发布制品。正式包需要产品方签名、正式API URL、真实JPush AppKey、微信配置和生产开关。
 
-## 3. 可复现环境与命令
+### 4.3 工具链风险
 
-本机基线：
+`jpush_flutter 3.4.7`的Android脚本仍使用废弃的`jcenter()`；Gradle 9会失败。Flutter 3.44.6也警告未来不支持Gradle 8.13。升级工具链前应先升级/替换JPush插件，或把维护后的插件作为可复现源码纳入仓库。不得修改本机Pub缓存当成正式修复。
 
-- Flutter 3.44.6 / Dart 3.12.2
-- JDK 17
-- Android SDK、Platform和Build Tools 36
-- Android Emulator与API 35 AOSP ATD x86_64（集成测试）
-- NDK 28.2.13676358
-- CMake 3.22.1
-- AGP 8.11.1 / Gradle 8.13 / Kotlin 2.2.20
-- Ubuntu WSL 22.04 / PostgreSQL 17.10（本地数据库集成验证）
-- Redis磁盘包8.8.0；现有运行进程仍为6.0.16且DB 0有既有数据，未在无维护窗口时重启；本项目冒烟使用并清理DB 15
+---
 
-仓库路径含中文时，Windows上使用同一虚拟盘放置工程和Pub缓存：
+## 5. 当前自动化证据
+
+最后一次本机验证（2026-07-19）：
+
+| 检查 | 结果 |
+| --- | --- |
+| `RUN_DATABASE_INTEGRATION=1 npm run check` | 通过 |
+| API Jest | 33个suite / 75项测试通过；包含真实PostgreSQL并发与纵向HTTP测试 |
+| Worker Jest | 6个suite / 8项测试通过 |
+| Node格式/lint/typecheck/build | 全部通过 |
+| Flutter analyze | 0问题（此前使用固定Flutter 3.44.6执行） |
+| Flutter test | 9项通过 |
+| Android `integration_test` | Android 15 AOSP ATD上2项通过 |
+| PostgreSQL迁移 | 17.10空库执行2个迁移；32张public表；Schema最新 |
+| PostgreSQL测试清理 | users/households/tasks/records/idempotency/outbox/challenges均恢复为0 |
+| API/Worker依赖冒烟 | 连接PostgreSQL 17和隔离Redis DB15；健康、401、BullMQ初始化通过 |
+| Redis冒烟清理 | DB15当前0键 |
+| 备份恢复 | 隔离库恢复成功，RTO 0.310秒 |
+
+证据文件：
+
+- [Android集成测试](./evidence/2026-07-19-android-integration.md)
+- [PostgreSQL并发](./evidence/2026-07-19-postgresql-concurrency.md)
+- [API纵向HTTP流程](./evidence/2026-07-19-api-http-flow.md)
+- [API/Worker真实依赖冒烟](./evidence/2026-07-19-runtime-smoke.md)
+- [PostgreSQL备份恢复](./evidence/2026-07-19-backup-restore.md)
+
+尚无以下证据：Hosted CI成功、iOS Xcode构建、真实JPush/APNs、厂商真机、StoreKit沙盒、staging性能、云PITR和真实封测。
+
+---
+
+## 6. 本机环境与数据状态
+
+### 6.1 已安装/已存在
+
+| 项目 | 当前状态 |
+| --- | --- |
+| 操作系统 | Windows，WSL发行版名为`Ubuntu` |
+| Node | v24.15.0 |
+| npm | 11.12.1 |
+| Java | JDK 17 |
+| Flutter | `.tooling/flutter`内3.44.6，Dart 3.12.2；当前新PowerShell未自动加入PATH |
+| Android SDK | `.tooling/android-sdk`；该目录被Git忽略 |
+| Android AVD | `.tooling/android-avd/hepet_ci_api35`，API 35 AOSP ATD x86_64 |
+| PostgreSQL | WSL PostgreSQL 17.10，测试库`hepet_test`可用 |
+| Redis包 | WSL磁盘软件包已升级到8.8.0 |
+| Redis运行进程 | **仍是6.0.16** |
+| Git | `main`有本地提交；无远端 |
+
+### 6.2 Redis红线
+
+当前Redis事实：
+
+- 运行版本：6.0.16；
+- DB0：86个既有键，归属未知；
+- DB15：0键，本项目冒烟已清理；
+- AOF：关闭；
+- 磁盘包：8.8.0，但进程未在无维护窗口时重启。
+
+**禁止下一位AI直接重启Redis、清空DB0、执行`FLUSHALL`/`FLUSHDB`或修改持久化。** 先确认86个键归属，完成可恢复备份并取得维护窗口，再切换到Redis 8。项目本地测试继续使用隔离DB15或独立容器。
+
+### 6.3 Git与忽略文件
+
+以下内容有意不进入Git：
+
+- `.env`及其他真实环境文件；
+- `.tooling`中的Flutter、Android SDK、AVD和缓存；
+- `node_modules`、Flutter/Gradle构建目录；
+- APK；
+- `apps/mobile/android/local.properties`；
+- keystore、证书和平台密钥（当前仓库也没有这些文件）。
+
+不得运行`git reset --hard`、清理用户文件或把上述目录强行加入版本控制。
+
+---
+
+## 7. 配置盘点
+
+完整逐变量清单在[任务与配置清单](./TASK_CHECKLIST.md)。本节给出交接摘要。
+
+### 7.1 本地`.env`已经有的配置
+
+本地`.env`存在且被Git忽略。只记录键名，不在文档写值：
+
+```text
+NODE_ENV
+API_HOST
+API_PORT
+DATABASE_URL
+REDIS_URL
+JWT_ACCESS_SECRET
+JWT_REFRESH_SECRET
+SMS_CODE_SECRET
+INVITATION_TOKEN_SECRET
+PUSH_TOKEN_SECRET
+PUSH_TOKEN_ENCRYPTION_KEY
+INTERNAL_ADMIN_SECRET
+RATE_LIMIT_SECRET
+TRUST_PROXY_HOPS
+ALLOWED_ORIGINS
+LOG_LEVEL
+```
+
+这些只证明本机开发/测试可启动，不是生产配置。
+
+### 7.2 本地没有、生产必须补的服务端配置
+
+- OAuth隔离密钥：`OAUTH_IDENTITY_SECRET`、`OAUTH_TOKEN_ENCRYPTION_KEY`；
+- 微信：`WECHAT_APP_ID`、`WECHAT_APP_SECRET`；
+- Apple登录：Client ID、Team ID、Key ID、P8私钥；
+- JPush：`JPUSH_APP_KEY`、`JPUSH_MASTER_SECRET`；
+- Apple IAP：Bundle ID、App ID、根证书路径，以及数据库Seed时使用的正式商品ID；
+- S3/OSS：Endpoint、Region、Bucket、Access Key、Secret、路径风格；
+- 生产数据库、Tair/Redis、正式域名、证书、告警和值守渠道；
+- 生产短信Provider凭据。当前production环境会使用`UnconfiguredSmsProvider`并明确失败，尚未实现阿里云短信适配器。
+
+`.env.example`中的值是占位模板，不是可用密钥。
+
+### 7.3 移动端构建配置
+
+| 配置 | 读取位置 | 当前状态 |
+| --- | --- | --- |
+| `HEPET_API_URL` | Dart define | 默认`http://10.0.2.2:3000/v1`，仅适合Android模拟器访问本机 |
+| `HEPET_JPUSH_APP_KEY` | Dart define + Android构建环境变量 | 当前构建使用非生产占位值 |
+| `HEPET_PRODUCTION` | Dart bool define | 正式包必须为true |
+| `HEPET_WECHAT_APP_ID` | Dart define + iOS xcconfig | iOS当前`wechat-not-configured`占位 |
+| `HEPET_WECHAT_UNIVERSAL_LINK` | Dart define | 未配置正式值 |
+| `HEPET_ASSOCIATED_DOMAIN` | iOS xcconfig/entitlements | 当前`app.hepet.example`占位 |
+| Android签名四变量 | Gradle环境变量 | 未配置；只有Debug签名 |
+| Apple签名/Provisioning | Xcode/Apple Developer | 未配置 |
+
+Android签名变量：
+
+```text
+HEPET_ANDROID_KEYSTORE_PATH
+HEPET_ANDROID_KEYSTORE_PASSWORD
+HEPET_ANDROID_KEY_ALIAS
+HEPET_ANDROID_KEY_PASSWORD
+```
+
+### 7.4 CI、云和平台账号
+
+当前没有：
+
+- Git远端和仓库分支保护；
+- GitHub Actions运行记录及CI secrets；
+- 阿里云ECS/RDS/Tair/OSS/SLS/KMS/域名/证书；
+- 微信开放平台应用；
+- Apple Developer/App Store Connect商品与测试账号；
+- JPush应用和华为/小米/OPPO/vivo厂商通道；
+- 正式Android签名；
+- 正式短信签名、模板和密钥；
+- 正式运营主体、客服邮箱/电话、律师审核文案和告警接收人。
+
+---
+
+## 8. 如何在当前机器复现
+
+### 8.1 Node与数据库
+
+不要把`.env`内容打印到聊天或日志。
+
+```powershell
+Set-Location 'C:\Users\asus\Desktop\github\和宠'
+npm ci
+npm run db:generate
+npm run db:validate
+npm run db:migrate
+npm run check
+```
+
+执行真实PostgreSQL集成测试时，当前PowerShell可从已忽略的`.env`装载变量：
+
+```powershell
+Get-Content .env |
+  Where-Object { $_ -match '^[A-Za-z_][A-Za-z0-9_]*=' } |
+  ForEach-Object {
+    $pair = $_ -split '=', 2
+    $value = $pair[1].Trim().Trim('"').Trim("'")
+    Set-Item -Path ("Env:" + $pair[0]) -Value $value
+  }
+$env:RUN_DATABASE_INTEGRATION='1'
+npm run test:integration --workspace @hepet/api
+npm run check
+```
+
+`test:integration`现在会同时运行：
+
+- `care-tasks.concurrency.integration-spec.ts`；
+- `mvp-flow.integration-spec.ts`。
+
+测试完成后确认没有残留业务数据；不要删除不属于测试的数据库。
+
+### 8.2 API与Worker本地启动
+
+标准新环境优先使用Docker Compose：
+
+```powershell
+docker compose up -d
+npm run db:migrate
+npm run dev:api
+# 另一个终端
+npm run dev:worker
+```
+
+健康检查：`GET http://localhost:3000/v1/health`。非生产OpenAPI UI：`http://localhost:3000/docs`。
+
+当前机器未验证Docker Compose组合；此前使用WSL PostgreSQL与既有Redis隔离DB15完成运行时冒烟。若Docker不可用，参考[运行证据](./evidence/2026-07-19-runtime-smoke.md)，但不要改动Redis DB0。
+
+### 8.3 Flutter与Android
+
+当前仓库路径含中文，`local.properties`指向`H:`。先建立虚拟盘，再运行仓库内被忽略的Flutter：
 
 ```powershell
 subst H: 'C:\Users\asus\Desktop\github\和宠'
 $env:PUB_CACHE='H:\.tooling\pub-cache'
 $env:ANDROID_HOME='H:\.tooling\android-sdk'
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
-$env:HEPET_JPUSH_APP_KEY='<真实或非生产占位AppKey>'
+$env:Path="H:\.tooling\flutter\bin;H:\.tooling\android-sdk\platform-tools;$env:Path"
 Set-Location H:\apps\mobile
+flutter --version
 flutter pub get
+dart run build_runner build
+dart format --output=none --set-exit-if-changed lib test integration_test
 flutter analyze
 flutter test
+```
+
+Android Debug构建：
+
+```powershell
+$env:HEPET_JPUSH_APP_KEY='non-production-placeholder'
 flutter build apk --debug
 ```
 
-`.tooling`是本机工具缓存且已忽略，不应提交。新机器可使用系统安装的Flutter/Android SDK；若仍从中文路径构建，应继续保证`PUB_CACHE`与工程处于同一盘符。
+模拟器集成测试见[MOBILE_BUILD_RUNBOOK](./MOBILE_BUILD_RUNBOOK.md)和[Android证据](./evidence/2026-07-19-android-integration.md)。AVD为`hepet_ci_api35`。完成后停止模拟器并确认`adb devices`无残留。
 
-## 4. 关键改动位置
+### 8.4 iOS
 
-- `apps/mobile/android/settings.gradle.kts`：AGP/Kotlin版本。
-- `apps/mobile/android/gradle/wrapper/gradle-wrapper.properties`：Gradle 8.13。
-- `apps/mobile/android/app/build.gradle.kts`：稳定的应用ID与JPush placeholder。
-- `apps/mobile/android/app/src/main/AndroidManifest.xml`：最小权限覆盖规则。
-- `docs/MOBILE_BUILD_RUNBOOK.md`：双端构建和真机联调方式。
-- `docs/IMPLEMENTATION_STATUS.md`：逐目标真实状态。
-- `docs/RELEASE_ACCEPTANCE.md`：发布证据与外部门禁。
+Windows不能构建iOS。必须转到macOS/Xcode：
 
-## 5. 已知风险与约束
+```bash
+cd apps/mobile
+flutter pub get
+dart run build_runner build
+flutter analyze
+flutter test
+flutter build ios --debug --no-codesign
+```
 
-1. `jpush_flutter 3.4.7`的Android构建脚本仍调用已废弃的`jcenter()`。Gradle 9会直接失败；Flutter 3.44.6也提示未来将不再支持Gradle 8.13。升级工具链前应优先升级、替换或在仓库内可复现地维护JPush插件，不能修改本机Pub缓存充当修复。
-2. 当前APK使用占位JPush AppKey和Debug签名，只能证明编译、合并清单和签名结构正确，不能证明推送可达。
-3. iOS未在macOS/Xcode环境构建，Apple登录、APNs、StoreKit和TestFlight均无真实证据。
-4. PostgreSQL真实迁移和50并发用药防重已在本机通过；Hosted CI仍需复现，k6性能测试仍需staging。
-5. WSL中的Redis软件包已升级为8.8.0，但正在运行的旧进程仍为6.0.16，且DB 0存在86个既有键、AOF关闭；不得直接重启或清库。应先确认数据归属、完成可恢复备份并安排维护窗口，再切换到Redis 8进程。
-6. 生产短信、微信开放平台、Apple Developer、JPush厂商通道、对象存储、告警、云RDS PITR/备份加密和正式域名都需要产品方账号或云资源。
-7. 本地`main`已建立根提交`40ad3e5`，但尚未配置Git远端或形成远端备份。接手者应先确认目标仓库权限和分支保护，再推送该基线；不要把本地`.env`、`.tooling`、APK或构建目录加入版本控制。
+随后配置Bundle ID、签名、Associated Domains、Sign in with Apple、APNs、微信Universal Link和StoreKit。详见[MOBILE_BUILD_RUNBOOK](./MOBILE_BUILD_RUNBOOK.md)、[OAuth手册](./OAUTH_RUNBOOK.md)和[Apple IAP手册](./APPLE-IAP-RUNBOOK.md)。
 
-## 6. 推荐接手顺序
+---
 
-1. 配置受控Git远端，将本地基线推送到受保护分支；推送前再次确认远端归属和访问权限。
-2. 触发`.github/workflows/ci.yml`，复现本机Node、PostgreSQL迁移/50并发和Android结果，并取得iOS首份Hosted CI证据。
-3. 建立staging的PostgreSQL、Redis、对象存储、HTTPS域名和服务端密钥，执行迁移及健康检查。
-4. 配置Android正式签名、JPush及华为/小米/OPPO/vivo通道，在真机完成前台、后台、锁屏、杀进程和权限拒绝矩阵。
-5. 在macOS配置Apple Developer、APNs、Associated Domains、Sign in with Apple和StoreKit沙箱，完成iOS构建与真机矩阵。
-6. 验收两设备3秒同步P95、离线冲突、重复用药阻止、完成后停提醒和权限即时收回。
-7. 补齐运营主体、正式客服、法律审阅、告警到人和云PITR恢复报告，再启动30户14天封闭测试。
+## 9. 测试文件与覆盖边界
 
-## 7. 交接停止点
+### 9.1 Node
 
-本地可自主完成且与Android构建直接相关的工作已收口：源码修复、APK产出、签名检查、Manifest权限审计、Flutter回归和文档均完成。后续高价值步骤需要Git远端、Hosted CI、云资源、平台账号、macOS或真实设备，属于明确的外部交接边界。
+- 普通服务/规则测试位于`apps/api/src/**/*.spec.ts`和`apps/worker/src/**/*.spec.ts`。
+- 应用壳e2e：`apps/api/test/app.e2e-spec.ts`。
+- 真实数据库并发：`apps/api/src/care-tasks/care-tasks.concurrency.integration-spec.ts`。
+- 真实HTTP纵向流程：`apps/api/test/mvp-flow.integration-spec.ts`。
+
+纵向HTTP测试使用真实AppModule、ValidationPipe、Guard、Prisma和PostgreSQL，只替换短信发送Provider以捕获一次性验证码；它不替换业务Service。测试覆盖两用户协作和增量同步，并按已知ID清理数据与新增限流桶。
+
+### 9.2 Flutter
+
+- 单元/Widget/Drift测试：`apps/mobile/test`；
+- 核心流程集成：`apps/mobile/integration_test/core_flow_test.dart`。
+
+Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和内存Drift，只替换外部HTTP响应。因此它证明客户端编排与UI，不证明真实网络/真实API；服务端真实HTTP链路由上述Nest测试独立证明。最终仍需要移动端连接staging的真机端到端测试。
+
+### 9.3 性能
+
+`tests/load/mvp.js`包含今日页P95<2秒、完成接口P95<1秒和失败率<1%的k6阈值。尚未对staging执行，不能标记G9-05完成。
+
+---
+
+## 10. 已知风险与禁止误判
+
+1. **没有Hosted CI证据。** `.github/workflows/ci.yml`存在不等于工作流成功。
+2. **iOS没有本机证据。** 源码和CI任务存在不等于Xcode可构建、APNs或TestFlight通过。
+3. **推送没有真机证据。** JPush适配层和测试存在不等于厂商通道可达。
+4. **Debug APK不可发布。** 它使用Debug证书和占位AppKey。
+5. **生产短信尚未实现。** production会明确拒绝，而不是发送真实短信。
+6. **云资源尚未创建。** 本地逻辑备份恢复不能替代RDS PITR和加密恢复。
+7. **外部登录未联调。** 微信/Apple源码测试不能替代平台应用配置和真机授权。
+8. **支付未验收。** StoreKit源码不能替代沙盒购买、恢复、退款和Server Notification。
+9. **模拟器不是厂商真机。** Android ATD不能证明华为/小米/OPPO/vivo后台推送。
+10. **自动可访问性测试不是人工读屏。** 双端VoiceOver/TalkBack和对比度仍需设备矩阵。
+11. **不要扩成宠物健康大全。** 健康能力只服务协作，不增加AI诊断、社区、商城等非目标。
+12. **不要升级基础工具链顺手修问题。** JPush、Gradle、Flutter升级需独立验证并重跑权限/真机矩阵。
+
+---
+
+## 11. 发布前仍然缺什么
+
+以下都是完整目标的真实组成部分，不能因“需要外部资源”而从目标中删除：
+
+1. Git远端、分支保护和Hosted CI全绿；
+2. staging独立PostgreSQL、Redis/Tair、私有OSS、HTTPS域名、密钥和部署；
+3. 生产短信Provider和真实验证码冒烟；
+4. Android正式签名、JPush及四家厂商通道真机矩阵；
+5. macOS iOS构建、Apple/微信登录、APNs和TestFlight；
+6. StoreKit商品、沙盒购买/恢复/退款与服务端通知；
+7. 双账号双真机3秒同步P95；
+8. 真机断网/弱网/切网/杀进程/权限拒绝矩阵；
+9. staging k6性能与容量结果；
+10. 真实Bucket私有策略、告警到人、RDS PITR/加密恢复；
+11. 正式运营主体、客服、隐私/用户协议法律审核、提审截图和演示账号；
+12. 30户连续14天封闭测试和产品成立指标。
+
+---
+
+## 12. 推荐接手顺序
+
+### 阶段A：托管和CI
+
+1. 获取产品方指定Git仓库URL和权限。
+2. 确认没有密钥/本地制品进入提交，配置远端并推送`main`或新建受保护分支。
+3. 运行`.github/workflows/ci.yml`，修复真实Hosted环境差异。
+4. 首先取得Node、Android和macOS iOS三项绿灯，不以本机结果替代。
+
+### 阶段B：staging
+
+1. 创建独立RDS PostgreSQL、Tair/Redis、私有OSS、HTTPS域名和密钥。
+2. 部署API与Worker不可变镜像，执行迁移和健康检查。
+3. 配置日志、Prometheus/SLS和告警接收人。
+4. 执行运行时冒烟、k6、逻辑恢复和云PITR演练。
+
+### 阶段C：平台服务与真机
+
+1. 接阿里云短信Provider。
+2. 配置JPush与华为/小米/OPPO/vivo通道、Android正式签名。
+3. 在macOS完成Apple Developer、APNs、Associated Domains、微信Universal Link和TestFlight。
+4. 配置StoreKit商品和沙盒。
+5. 执行双真机同步、通知、离线、权限和可访问性矩阵。
+
+### 阶段D：封测和发布门禁
+
+1. 补齐运营主体、客服、法律文案、截图、演示账号和购买说明。
+2. 招募30户，至少20户多人、5户长期用药、5户有托管经历，连续14天。
+3. 用`deploy/product-validation-queries.sql`生成指标。
+4. 四项产品成立标准满足至少三项后才继续公开测试。
+5. 更新`IMPLEMENTATION_STATUS.md`和`RELEASE_ACCEPTANCE.md`，每个外部结果记录设备、版本、日期、操作者和证据链接。
+
+---
+
+## 13. 下一位AI的工作协议
+
+- 每次开始以工作区、外部服务和测试输出为事实来源，不只相信本文。
+- 对照`IMPLEMENTATION_PLAN.md`逐项推进，不把目标缩成“源码完成”。
+- 只修改与当前任务有关的文件；保留用户和前任AI变更。
+- 新行为补测试，先运行最窄测试，再运行相关全量检查。
+- 任何外部验证都保存证据文件，更新状态表但不夸大结论。
+- 不打印或提交`.env`、Token、P8、keystore密码、短信/JPush/云密钥。
+- 任何数据库删除、Redis清理、Git历史重写和云资源变更先确认准确目标。
+- 若缺少产品方账号/设备/域名，不伪造配置；完成所有仍可本地推进的工作，然后明确请求所需输入。
+- 只有G0～G9全部验收、外部门禁有证据、30户测试完成，才可以宣布完整目标完成。
+
+---
+
+## 14. 文档索引
+
+| 文档 | 用途 |
+| --- | --- |
+| [任务与配置清单](./TASK_CHECKLIST.md) | G0～G9逐项状态、已有/缺失配置和下一动作 |
+| [实施计划](./IMPLEMENTATION_PLAN.md) | 原始目标、任务ID和验收条件 |
+| [架构文档](./ARCHITECTURE.md) | 领域边界、数据流、同步和部署架构 |
+| [技术选型](./TECHNOLOGY_SELECTION.md) | Flutter/Nest/PostgreSQL/Redis等选择依据 |
+| [实施状态](./IMPLEMENTATION_STATUS.md) | 当前状态摘要 |
+| [发布验收](./RELEASE_ACCEPTANCE.md) | 自动化证据与外部门禁 |
+| [移动端构建手册](./MOBILE_BUILD_RUNBOOK.md) | Android/iOS构建、签名和真机步骤 |
+| [OAuth手册](./OAUTH_RUNBOOK.md) | 微信与Apple登录联调 |
+| [Apple IAP手册](./APPLE-IAP-RUNBOOK.md) | StoreKit与服务端验签 |
+| [性能测试](./PERFORMANCE_TEST.md) | k6数据准备与执行 |
+| [运维手册](./OPERATIONS.md) | 部署、告警、备份和事故处理 |
+| [数据保留](./DATA_RETENTION.md) | 数据生命周期 |
+| [第三方SDK与隐私](./THIRD_PARTY_SDK_AND_PRIVACY.md) | SDK合规和抓包清单 |
+| [应用审核清单](./APP_REVIEW_CHECKLIST.md) | 双端提审材料 |
+| [封测工具包](./CLOSED_BETA_TEST_KIT.md) | 30户14天测试执行 |
+
+---
+
+## 15. 交接停止点
+
+本轮已把本机能形成强证据的核心代码、Android模拟器、真实PostgreSQL并发、真实API纵向HTTP流程、运行时冒烟、备份恢复、自动测试、CI定义和操作文档推进到可交接状态。
+
+完整目标仍保持活动状态。下一步价值最高的工作依赖受控Git远端、Hosted CI、云资源、平台账号、macOS和真实设备；取得这些输入后应按第12节继续，而不是重写现有架构或重复本地功能。

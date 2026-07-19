@@ -55,3 +55,4 @@ JPush只在用户同意隐私政策且主动开启第一条提醒后调用`setup
 
 实施范围与验收条件见[实施计划](./docs/IMPLEMENTATION_PLAN.md)。
 逐项完成度、自动化证据与外部门禁见[实施状态](./docs/IMPLEMENTATION_STATUS.md)。
+交给新AI或工程师继续时，先阅读[完整交接文档](./docs/HANDOFF.md)和[任务与配置清单](./docs/TASK_CHECKLIST.md)。

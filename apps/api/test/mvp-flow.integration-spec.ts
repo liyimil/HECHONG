@@ -1,0 +1,356 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { PrismaService } from '@hepet/database';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { SMS_PROVIDER } from '../src/auth/auth.constants';
+import type { SmsProvider } from '../src/auth/sms.provider';
+import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
+
+Object.assign(process.env, {
+  NODE_ENV: 'test',
+  JWT_ACCESS_SECRET:
+    process.env.JWT_ACCESS_SECRET ?? 'test-access-secret-with-at-least-32-characters',
+  JWT_REFRESH_SECRET:
+    process.env.JWT_REFRESH_SECRET ?? 'test-refresh-secret-with-at-least-32-characters',
+  SMS_CODE_SECRET: process.env.SMS_CODE_SECRET ?? 'test-sms-secret-with-at-least-32-characters',
+  INVITATION_TOKEN_SECRET:
+    process.env.INVITATION_TOKEN_SECRET ?? 'test-invitation-secret-with-at-least-32-characters',
+  PUSH_TOKEN_SECRET:
+    process.env.PUSH_TOKEN_SECRET ?? 'test-push-token-secret-with-at-least-32-characters',
+  PUSH_TOKEN_ENCRYPTION_KEY: process.env.PUSH_TOKEN_ENCRYPTION_KEY ?? '0'.repeat(64),
+  INTERNAL_ADMIN_SECRET:
+    process.env.INTERNAL_ADMIN_SECRET ?? 'test-internal-admin-secret-with-at-least-32-characters',
+  RATE_LIMIT_SECRET:
+    process.env.RATE_LIMIT_SECRET ?? 'test-rate-limit-secret-with-at-least-32-characters',
+});
+
+const integration = process.env.RUN_DATABASE_INTEGRATION === '1' ? describe : describe.skip;
+
+interface AuthResponse {
+  userId: string;
+  deviceId: string;
+  accessToken: string;
+  refreshToken: string;
+}
+
+interface SentCode {
+  phone: string;
+  code: string;
+}
+
+class CapturingSmsProvider implements SmsProvider {
+  readonly sent: SentCode[] = [];
+
+  sendVerificationCode(phone: string, code: string): Promise<void> {
+    this.sent.push({ phone, code });
+    return Promise.resolve();
+  }
+
+  latestFor(phone: string): string {
+    const normalized = phone.startsWith('+86') ? phone : `+86${phone}`;
+    const code = this.sent.findLast((message) => message.phone === normalized)?.code;
+    if (!code) throw new Error(`No captured SMS code for ${normalized}`);
+    return code;
+  }
+}
+
+function bodyAs<T>(response: request.Response): T {
+  return response.body as T;
+}
+
+function mainlandPhone(): string {
+  return `139${randomInt(0, 100_000_000).toString().padStart(8, '0')}`;
+}
+
+function shanghaiDate(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+integration('MVP application HTTP flow with PostgreSQL', () => {
+  const sms = new CapturingSmsProvider();
+  const challengeIds: string[] = [];
+  const userIds: string[] = [];
+  const aggregateIds: string[] = [];
+  let initialRateLimitKeys = new Set<string>();
+  let app: INestApplication | undefined;
+  let prisma: PrismaService | undefined;
+  let householdId: string | undefined;
+
+  function server(): Server {
+    if (!app) throw new Error('Test application has not been initialized');
+    return app.getHttpServer() as Server;
+  }
+
+  async function login(phone: string): Promise<AuthResponse> {
+    const challengeResponse = await request(server())
+      .post('/v1/auth/sms/request')
+      .send({ phone, consentVersion: '2026-07-18-v1' })
+      .expect(202);
+    const challenge = bodyAs<{ challengeId: string; expiresInSeconds: number }>(challengeResponse);
+    challengeIds.push(challenge.challengeId);
+    expect(challenge.expiresInSeconds).toBe(300);
+
+    const verifyResponse = await request(server())
+      .post('/v1/auth/sms/verify')
+      .send({
+        challengeId: challenge.challengeId,
+        phone,
+        code: sms.latestFor(phone),
+        platform: 'ANDROID',
+      })
+      .expect(200);
+    const auth = bodyAs<AuthResponse>(verifyResponse);
+    userIds.push(auth.userId);
+    expect(auth.accessToken).toEqual(expect.any(String));
+    expect(auth.refreshToken).toEqual(expect.any(String));
+    return auth;
+  }
+
+  beforeAll(async () => {
+    if (!process.env.DATABASE_URL) {
+      throw new Error('DATABASE_URL is required for RUN_DATABASE_INTEGRATION=1');
+    }
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(SMS_PROVIDER)
+      .useValue(sms)
+      .compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalFilters(new HttpExceptionFilter());
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
+    const database = app.get(PrismaService);
+    prisma = database;
+    await database.$connect();
+    initialRateLimitKeys = new Set(
+      (await database.rateLimitBucket.findMany({ select: { key: true } })).map((row) => row.key),
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    if (prisma) {
+      if (householdId) {
+        await prisma.notification.deleteMany({ where: { householdId } });
+        await prisma.careRecord.deleteMany({ where: { task: { householdId } } });
+        await prisma.idempotencyRequest.deleteMany({ where: { userId: { in: userIds } } });
+        await prisma.outboxEvent.deleteMany({ where: { aggregateId: { in: aggregateIds } } });
+        await prisma.auditLog.deleteMany({ where: { householdId } });
+        await prisma.careTask.deleteMany({ where: { householdId } });
+        await prisma.carePlan.deleteMany({ where: { householdId } });
+        await prisma.invitation.deleteMany({ where: { householdId } });
+        await prisma.pet.deleteMany({ where: { householdId } });
+        await prisma.membership.deleteMany({ where: { householdId } });
+        await prisma.household.deleteMany({ where: { id: householdId } });
+      }
+      await prisma.verificationChallenge.deleteMany({ where: { id: { in: challengeIds } } });
+      if (userIds.length > 0) {
+        await prisma.idempotencyRequest.deleteMany({ where: { userId: { in: userIds } } });
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      }
+      const createdRateLimitKeys = (
+        await prisma.rateLimitBucket.findMany({ select: { key: true } })
+      )
+        .map((row) => row.key)
+        .filter((key) => !initialRateLimitKeys.has(key));
+      await prisma.rateLimitBucket.deleteMany({ where: { key: { in: createdRateLimitKeys } } });
+    }
+    await app?.close();
+  });
+
+  it('runs login, care, invitation and durable sync through the real HTTP stack', async () => {
+    const creator = await login(mainlandPhone());
+    const memberPhone = mainlandPhone();
+
+    const householdResponse = await request(server())
+      .post('/v1/households')
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({ name: 'HTTP纵向测试家庭' })
+      .expect(201);
+    const household = bodyAs<{ id: string; name: string; role: string }>(householdResponse);
+    householdId = household.id;
+    aggregateIds.push(household.id);
+    expect(household).toMatchObject({ name: 'HTTP纵向测试家庭', role: 'CREATOR' });
+
+    const petResponse = await request(server())
+      .post(`/v1/households/${household.id}/pets`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({ name: '团子', species: 'CAT', weightGrams: 4200 })
+      .expect(201);
+    const pet = bodyAs<{ id: string; name: string; species: string }>(petResponse);
+    aggregateIds.push(pet.id);
+    expect(pet).toMatchObject({ name: '团子', species: 'CAT' });
+
+    const planResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-plans`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({
+        petId: pet.id,
+        name: '早餐',
+        taskType: 'FEEDING',
+        riskLevel: 'MEDIUM',
+        timezone: 'Asia/Shanghai',
+        scheduleType: 'DAILY_FIXED',
+        localTime: '08:00',
+        windowMinutes: 90,
+        startDate: shanghaiDate(),
+      })
+      .expect(201);
+    const plan = bodyAs<{ id: string; generatedTaskCount: number }>(planResponse);
+    aggregateIds.push(plan.id);
+    expect(plan.generatedTaskCount).toBeGreaterThanOrEqual(1);
+
+    const todayBeforeResponse = await request(server())
+      .get(`/v1/households/${household.id}/today?timezone=Asia%2FShanghai`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .expect(200);
+    const todayBefore = bodyAs<{
+      progress: { completed: number; total: number };
+      tasks: Array<{ id: string; version: number; status: string }>;
+    }>(todayBeforeResponse);
+    expect(todayBefore.progress).toEqual({ completed: 0, total: 1, ratio: 0 });
+    const task = todayBefore.tasks[0];
+    expect(task).toBeDefined();
+    if (!task) throw new Error('Today response did not contain the generated task');
+    aggregateIds.push(task.id);
+
+    const completionRequest = {
+      requestId: randomUUID(),
+      expectedVersion: task.version,
+      performedAt: new Date().toISOString(),
+      source: 'APP',
+    };
+    const firstCompletionResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-tasks/${task.id}/complete`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send(completionRequest)
+      .expect(201);
+    const firstCompletion = bodyAs<{
+      task: { id: string; status: string; version: number };
+      record: { id: string; actorUserId: string };
+    }>(firstCompletionResponse);
+    aggregateIds.push(firstCompletion.record.id);
+    expect(firstCompletion.task).toMatchObject({ id: task.id, status: 'COMPLETED' });
+    expect(firstCompletion.record.actorUserId).toBe(creator.userId);
+
+    const retriedCompletionResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-tasks/${task.id}/complete`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send(completionRequest)
+      .expect(201);
+    expect(retriedCompletionResponse.body).toEqual(firstCompletionResponse.body);
+
+    const todayAfterResponse = await request(server())
+      .get(`/v1/households/${household.id}/today?timezone=Asia%2FShanghai`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .expect(200);
+    const todayAfter = bodyAs<{
+      progress: { completed: number; total: number; ratio: number };
+      tasks: Array<{ id: string; latestRecord: { actor: { id: string } } | null }>;
+    }>(todayAfterResponse);
+    expect(todayAfter.progress).toEqual({ completed: 1, total: 1, ratio: 1 });
+    expect(todayAfter.tasks[0]?.latestRecord?.actor.id).toBe(creator.userId);
+
+    const timelineResponse = await request(server())
+      .get(`/v1/households/${household.id}/timeline?limit=50`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .expect(200);
+    const timeline = bodyAs<{ items: Array<{ action: string; resourceId: string }> }>(
+      timelineResponse,
+    );
+    expect(timeline.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ action: 'CARE_TASK_COMPLETED', resourceId: task.id }),
+      ]),
+    );
+
+    const invitationResponse = await request(server())
+      .post(`/v1/households/${household.id}/invitations`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({ requestId: randomUUID(), role: 'MEMBER', expiresInHours: 24, maxUses: 1 })
+      .expect(201);
+    const invitation = bodyAs<{ id: string; token: string; code: string; role: string }>(
+      invitationResponse,
+    );
+    aggregateIds.push(invitation.id);
+    expect(invitation.role).toBe('MEMBER');
+
+    const previewResponse = await request(server())
+      .get(`/v1/invitations/preview?token=${encodeURIComponent(invitation.token)}`)
+      .expect(200);
+    const preview = bodyAs<{
+      household: { id: string; name: string };
+      pets: Array<{ id: string; name: string }>;
+      role: string;
+    }>(previewResponse);
+    expect(preview).toMatchObject({
+      household: { id: household.id, name: household.name },
+      pets: [{ id: pet.id, name: pet.name }],
+      role: 'MEMBER',
+    });
+    expect(JSON.stringify(preview)).not.toContain(invitation.token);
+    expect(JSON.stringify(preview)).not.toContain(invitation.code);
+
+    const member = await login(memberPhone);
+    const acceptanceResponse = await request(server())
+      .post('/v1/invitations/accept')
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .send({ requestId: randomUUID(), token: invitation.token })
+      .expect(201);
+    const acceptance = bodyAs<{
+      householdId: string;
+      membershipId: string;
+      role: string;
+      alreadyMember: boolean;
+    }>(acceptanceResponse);
+    aggregateIds.push(acceptance.membershipId);
+    expect(acceptance).toMatchObject({
+      householdId: household.id,
+      role: 'MEMBER',
+      alreadyMember: false,
+    });
+
+    await request(server())
+      .get(`/v1/households/${household.id}`)
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({ id: household.id, role: 'MEMBER' });
+      });
+
+    const changesResponse = await request(server())
+      .get(`/v1/households/${household.id}/sync/changes?after=0&limit=100`)
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .expect(200);
+    const changes = bodyAs<{
+      events: Array<{ seq: string; resourceType: string; changeType: string }>;
+      nextCursor: string;
+      householdCursor: string;
+      hasMore: boolean;
+    }>(changesResponse);
+    expect(changes.events.map((event) => BigInt(event.seq))).toEqual(
+      [...changes.events.map((event) => BigInt(event.seq))].sort((left, right) =>
+        left < right ? -1 : left > right ? 1 : 0,
+      ),
+    );
+    expect(changes.events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ resourceType: 'CARE_TASK', changeType: 'COMPLETED' }),
+        expect.objectContaining({ resourceType: 'MEMBERSHIP', changeType: 'JOINED' }),
+      ]),
+    );
+    expect(changes.nextCursor).toBe(changes.householdCursor);
+    expect(changes.hasMore).toBe(false);
+  });
+});

@@ -65,7 +65,7 @@ RUN_DATABASE_INTEGRATION=1 npm run test:integration --workspace @hepet/api
 - 格式检查通过；
 - ESLint通过；
 - 全Workspace TypeScript类型检查通过；
-- API：32个测试suite、74项测试全部通过；
+- API：后续加入真实AppModule纵向HTTP流程后重新执行，33个测试suite、75项测试全部通过；
 - Worker：6个测试suite、8项测试全部通过；
 - Domain、Database、API和Worker构建全部通过。
 

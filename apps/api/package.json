@@ -10,7 +10,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --runInBand",
-    "test:integration": "jest --runInBand care-tasks.concurrency.integration-spec.ts",
+    "test:integration": "jest --runInBand integration-spec.ts",
     "openapi:generate": "node dist/generate-openapi.js"
   },
   "dependencies": {
