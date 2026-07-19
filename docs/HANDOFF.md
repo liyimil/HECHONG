@@ -1,7 +1,7 @@
 # 和宠 MVP 开发交接
 
 更新时间：2026-07-19
-交接状态：代码候选版已完成本机自动化验证，适合转交至Git托管、Hosted CI、staging和真机验收；**尚不具备公开发布条件**。
+交接状态：代码候选版已完成本机自动化验证并建立本地Git基线，适合转交至远端托管、Hosted CI、staging和真机验收；**尚不具备公开发布条件**。
 
 ## 1. 当前结论
 
@@ -12,7 +12,8 @@
 - API与Worker已在本机同时连接真实PostgreSQL和隔离Redis DB 15启动，健康检查、401授权边界及BullMQ队列/调度/投递初始化均通过；测试产生的Redis键已清理。
 - iOS源码持续保留，但当前Windows环境无法执行Xcode、签名、APNs或TestFlight验收。
 - 微信登录与Sign in with Apple已实现服务端验证、账号绑定和客户端入口；真实平台凭据与真机授权仍属外部验收。
-- 当前最重要的下一步不是继续扩展功能，而是建立Git基线并让Hosted CI、staging和真实设备给出证据。
+- 本地`main`分支已建立根提交`40ad3e5`（`feat: establish Hepet MVP baseline`），提交前已排除本地环境、工具缓存、构建产物和疑似密钥；当前尚未配置远端。
+- 当前最重要的下一步不是继续扩展功能，而是将基线推送到受控远端，并让Hosted CI、staging和真实设备给出证据。
 
 完整逐项目状态见[实施状态](./IMPLEMENTATION_STATUS.md)，发布门禁见[发布验收记录](./RELEASE_ACCEPTANCE.md)。
 
@@ -115,11 +116,11 @@ flutter build apk --debug
 4. PostgreSQL真实迁移和50并发用药防重已在本机通过；Hosted CI仍需复现，k6性能测试仍需staging。
 5. WSL中的Redis软件包已升级为8.8.0，但正在运行的旧进程仍为6.0.16，且DB 0存在86个既有键、AOF关闭；不得直接重启或清库。应先确认数据归属、完成可恢复备份并安排维护窗口，再切换到Redis 8进程。
 6. 生产短信、微信开放平台、Apple Developer、JPush厂商通道、对象存储、告警、云RDS PITR/备份加密和正式域名都需要产品方账号或云资源。
-7. 工作区目前是未建立提交基线的新仓库状态；所有顶层内容仍显示为未跟踪文件。接手者应先审阅密钥扫描结果和变更范围，再创建首次提交，不能直接假定已有可回滚历史。
+7. 本地`main`已建立根提交`40ad3e5`，但尚未配置Git远端或形成远端备份。接手者应先确认目标仓库权限和分支保护，再推送该基线；不要把本地`.env`、`.tooling`、APK或构建目录加入版本控制。
 
 ## 6. 推荐接手顺序
 
-1. 审阅全仓库并建立首次Git提交，推送到受控远端。
+1. 配置受控Git远端，将本地基线推送到受保护分支；推送前再次确认远端归属和访问权限。
 2. 触发`.github/workflows/ci.yml`，复现本机Node、PostgreSQL迁移/50并发和Android结果，并取得iOS首份Hosted CI证据。
 3. 建立staging的PostgreSQL、Redis、对象存储、HTTPS域名和服务端密钥，执行迁移及健康检查。
 4. 配置Android正式签名、JPush及华为/小米/OPPO/vivo通道，在真机完成前台、后台、锁屏、杀进程和权限拒绝矩阵。

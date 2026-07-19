@@ -19,7 +19,7 @@
 | G0-04 | 源码就绪 / 本地依赖已验证 | `docker-compose.yml`和README存在；本机WSL PostgreSQL 17与现有Redis进程已完成联合启动验证，但Docker Compose组合尚未复现。 |
 | G0-05 | 自动通过 | PostgreSQL 17.10空库成功执行全部2个Prisma迁移，Prisma报告Schema最新，public Schema生成32张表。 |
 | G0-06 | 自动通过 | `/v1`、稳定错误体、Swagger生成器及 `docs/openapi.json` 已生成。 |
-| G0-07 | 源码就绪 | CI含PostgreSQL迁移、真实并发、Node、Android和iOS任务；尚无Hosted CI成功记录。 |
+| G0-07 | 源码就绪 | 本地Git基线已建立；CI含PostgreSQL迁移、真实并发、Node、Android和iOS任务，但尚未配置远端，也无Hosted CI成功记录。 |
 | G0-08 | 自动通过 | `.env.example`、Zod快速失败、Secret注入约束及无真实密钥检查。 |
 | G0-09 | 自动通过 | 请求ID、结构化日志白名单、敏感字段不记录及授权边界测试。 |
 | G0-10 | 自动通过 | `EXTRA_EXECUTION`支持环境全局、家庭、用户覆盖，内部密钥、审计和回滚手册齐全。 |
