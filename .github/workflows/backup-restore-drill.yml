@@ -28,8 +28,8 @@ jobs:
       POSTGRES_ADMIN_URL: postgresql://hepet:hepet_drill@localhost:5432/postgres
       POSTGRES_RESTORED_URL: postgresql://hepet:hepet_drill@localhost:5432/hepet_restored
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
