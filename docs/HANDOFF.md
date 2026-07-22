@@ -1,6 +1,6 @@
 # 和宠 MVP——AI 完整交接文档
 
-更新时间：2026-07-19
+更新时间：2026-07-22
 
 仓库：`C:\Users\asus\Desktop\github\和宠`
 
@@ -32,7 +32,7 @@ npm --version
 6. 若工作区有未提交变更，先审阅差异，不得覆盖或重置用户/前任AI的工作。
 7. 从本文件第12节的“推荐接手顺序”继续，不要重复已经有强证据的工作。
 
-预期交接状态是：`main`分支、本地提交存在、没有Git远端；若实际状态不同，以命令输出为准。
+预期交接状态是：`main`分支跟踪`origin/main`，远端为`https://github.com/liyimil/HECHONG.git`；若实际状态不同，以命令输出为准。
 
 ---
 
@@ -128,7 +128,10 @@ JPush / APNs / Android厂商通道
 - 建立本地Git基线；历史提交至少包含：
   - `40ad3e5 feat: establish Hepet MVP baseline`
   - `144f2d6 docs: update handoff after baseline commit`
-- 当前没有配置Git远端，也没有Hosted CI执行记录。
+  - `c4d450b ci: build database package before integration tests`
+  - `3c248eb ci: build all internal API packages`
+- Git远端已配置并推送；提交`3c248eb`的[Hosted CI #29883750457](https://github.com/liyimil/HECHONG/actions/runs/29883750457)中Node、Android和iOS三项全绿。
+- `main`尚未配置分支保护/Required Checks，工作流也尚无Pull Request事件成功记录。
 
 ### 3.2 G1 账号、家庭、宠物
 
@@ -289,8 +292,9 @@ JPush / APNs / Android厂商通道
 - [API纵向HTTP流程](./evidence/2026-07-19-api-http-flow.md)
 - [API/Worker真实依赖冒烟](./evidence/2026-07-19-runtime-smoke.md)
 - [PostgreSQL备份恢复](./evidence/2026-07-19-backup-restore.md)
+- [Hosted Node/Android/iOS CI](./evidence/2026-07-22-hosted-ci.md)
 
-尚无以下证据：Hosted CI成功、iOS Xcode构建、真实JPush/APNs、厂商真机、StoreKit沙盒、staging性能、云PITR和真实封测。
+尚无以下证据：PR Required Check、iOS正式签名/真机/TestFlight、真实JPush/APNs、厂商真机、StoreKit沙盒、staging性能、云PITR和真实封测。macOS Hosted Runner上的iOS无签名Debug构建已有成功证据。
 
 ---
 
@@ -405,10 +409,11 @@ HEPET_ANDROID_KEY_PASSWORD
 
 ### 7.4 CI、云和平台账号
 
-当前没有：
+当前托管状态：
 
-- Git远端和仓库分支保护；
-- GitHub Actions运行记录及CI secrets；
+- Git远端已配置为`liyimil/HECHONG`，Hosted Push CI已有全绿记录；
+- 当前工作流使用显式测试环境变量，不需要仓库CI secrets；
+- 仓库分支保护、Required Checks和Pull Request成功记录仍没有；
 - 阿里云ECS/RDS/Tair/OSS/SLS/KMS/域名/证书；
 - 微信开放平台应用；
 - Apple Developer/App Store Connect商品与测试账号；
@@ -543,8 +548,8 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 ## 10. 已知风险与禁止误判
 
-1. **没有Hosted CI证据。** `.github/workflows/ci.yml`存在不等于工作流成功。
-2. **iOS没有本机证据。** 源码和CI任务存在不等于Xcode可构建、APNs或TestFlight通过。
+1. **Hosted Push CI已通过，但PR门禁未闭环。** `main`尚无分支保护/Required Checks，也没有Pull Request事件成功记录。
+2. **iOS只有无签名Hosted构建证据。** 这证明Xcode编译链路可用，不等于正式签名、真机、APNs或TestFlight通过。
 3. **推送没有真机证据。** JPush适配层和测试存在不等于厂商通道可达。
 4. **Debug APK不可发布。** 它使用Debug证书和占位AppKey。
 5. **生产短信尚未实现。** production会明确拒绝，而不是发送真实短信。
@@ -562,11 +567,11 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 以下都是完整目标的真实组成部分，不能因“需要外部资源”而从目标中删除：
 
-1. Git远端、分支保护和Hosted CI全绿；
+1. `main`分支保护、Required Checks和一次真实PR自动检查成功记录；
 2. staging独立PostgreSQL、Redis/Tair、私有OSS、HTTPS域名、密钥和部署；
 3. 生产短信Provider和真实验证码冒烟；
 4. Android正式签名、JPush及四家厂商通道真机矩阵；
-5. macOS iOS构建、Apple/微信登录、APNs和TestFlight；
+5. iOS正式签名/真机构建、Apple/微信登录、APNs和TestFlight；
 6. StoreKit商品、沙盒购买/恢复/退款与服务端通知；
 7. 双账号双真机3秒同步P95；
 8. 真机断网/弱网/切网/杀进程/权限拒绝矩阵；
@@ -581,10 +586,10 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 ### 阶段A：托管和CI
 
-1. 获取产品方指定Git仓库URL和权限。
-2. 确认没有密钥/本地制品进入提交，配置远端并推送`main`或新建受保护分支。
-3. 运行`.github/workflows/ci.yml`，修复真实Hosted环境差异。
-4. 首先取得Node、Android和macOS iOS三项绿灯，不以本机结果替代。
+1. 已配置并推送产品仓库`liyimil/HECHONG`。
+2. 已修复干净Runner缺少内部Domain/Database构建产物的问题。
+3. 已取得Node、Android和macOS iOS三项Hosted绿灯，证据为CI #29883750457。
+4. 下一步创建真实PR验证`pull_request`触发，并为`main`配置分支保护和Required Checks。
 
 ### 阶段B：staging
 
@@ -649,6 +654,6 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 ## 15. 交接停止点
 
-本轮已把本机能形成强证据的核心代码、Android模拟器、真实PostgreSQL并发、真实API纵向HTTP流程、运行时冒烟、备份恢复、自动测试、CI定义和操作文档推进到可交接状态。
+本轮已把核心代码、Android模拟器、真实PostgreSQL并发、真实API纵向HTTP流程、运行时冒烟、备份恢复、自动测试、Git远端以及Hosted Node/Android/iOS三平台CI推进到可交接状态。
 
-完整目标仍保持活动状态。下一步价值最高的工作依赖受控Git远端、Hosted CI、云资源、平台账号、macOS和真实设备；取得这些输入后应按第12节继续，而不是重写现有架构或重复本地功能。
+完整目标仍保持活动状态。下一步先闭环PR Required Check和分支保护；其余高价值工作依赖云资源、平台账号、正式签名和真实设备。取得这些输入后应按第12节继续，而不是重写现有架构或重复自动化功能。

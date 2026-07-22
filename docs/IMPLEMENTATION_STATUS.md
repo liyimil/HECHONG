@@ -1,6 +1,6 @@
 # 和宠 MVP 实施状态
 
-更新时间：2026-07-19。本表严格区分“源码存在”“本机自动化通过”“CI/真实环境通过”。源码或测试脚本存在不等于真机、云资源或应用商店验收完成。
+更新时间：2026-07-22。本表严格区分“源码存在”“本机自动化通过”“CI/真实环境通过”。源码或测试脚本存在不等于真机、云资源或应用商店验收完成。
 
 状态定义：
 
@@ -14,12 +14,12 @@
 | ID | 状态 | 当前证据或剩余门禁 |
 | --- | --- | --- |
 | G0-01 | 自动通过 | Monorepo、API、Worker和Flutter入口存在；Node全量构建通过，Flutter analyze/test通过。 |
-| G0-02 | Android自动通过 / iOS源码就绪 | 本机已用Android API 36成功构建并校验Debug APK；iOS原生工程与CI任务存在，但Windows不能执行Xcode构建。 |
+| G0-02 | 双端Hosted构建通过 / Android真机待验收 | 本机Android Debug APK及Hosted Android ATD、APK校验通过；macOS Hosted Runner已成功执行iOS测试和`flutter build ios --debug --no-codesign`。G0验收仍要求Android真机启动。 |
 | G0-03 | 自动通过 | API与Worker已连接真实PostgreSQL 17和隔离Redis逻辑库启动；API健康检查为`ok`，受保护接口无令牌返回401，BullMQ队列、通知调度和投递消费者均就绪。 |
 | G0-04 | 源码就绪 / 本地依赖已验证 | `docker-compose.yml`和README存在；本机WSL PostgreSQL 17与现有Redis进程已完成联合启动验证，但Docker Compose组合尚未复现。 |
 | G0-05 | 自动通过 | PostgreSQL 17.10空库成功执行全部2个Prisma迁移，Prisma报告Schema最新，public Schema生成32张表。 |
 | G0-06 | 自动通过 | `/v1`、稳定错误体、Swagger生成器及 `docs/openapi.json` 已生成。 |
-| G0-07 | 源码就绪 | 本地Git基线已建立；CI含PostgreSQL迁移、真实并发、Node、Android和iOS任务，但尚未配置远端，也无Hosted CI成功记录。 |
+| G0-07 | Hosted Push CI通过 / PR门禁待验收 | Git远端已配置；提交`3c248eb`的[Hosted CI #29883750457](https://github.com/liyimil/HECHONG/actions/runs/29883750457)中Node、Android和iOS三项全绿。工作流虽声明`pull_request`，但尚无PR成功记录，`main`也未启用Required Checks。 |
 | G0-08 | 自动通过 | `.env.example`、Zod快速失败、Secret注入约束及无真实密钥检查。 |
 | G0-09 | 自动通过 | 请求ID、结构化日志白名单、敏感字段不记录及授权边界测试。 |
 | G0-10 | 自动通过 | `EXTRA_EXECUTION`支持环境全局、家庭、用户覆盖，内部密钥、审计和回滚手册齐全。 |
@@ -131,7 +131,7 @@
 
 ## 当前不能宣布完成的硬门禁
 
-1. Hosted CI尚未给出Android/iOS构建和全流水线成功记录；Android构建、PostgreSQL空库迁移与50并发已有本机自动化证据。
+1. Hosted Push CI已全绿，但`main`尚未启用分支保护/Required Checks，且还没有Pull Request事件的成功记录；Android真机启动仍未验收。
 2. Android厂商推送、iOS APNs/TestFlight、StoreKit沙盒和双真机3秒同步未验收。
 3. 正式域名、云资源、短信/推送/Apple凭据、告警到人和云RDS PITR/加密恢复尚未建立；本地逻辑恢复已通过。
 4. 30户连续14天封闭测试尚未执行。

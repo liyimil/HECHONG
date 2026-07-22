@@ -24,12 +24,12 @@
 | ID | 任务 | 状态 | 证据/下一动作 |
 | --- | --- | --- | --- |
 | G0-01 | Monorepo目录 | ✅ | `apps/mobile`、`apps/api`、`apps/worker`、`packages`；Node构建和Flutter检查曾通过 |
-| G0-02 | Flutter双端工程 | 🟡 | Android Debug APK和ATD通过；iOS工程存在，需macOS/Xcode/CI构建 |
+| G0-02 | Flutter双端工程 | 🟡 | Android Debug APK、Hosted ATD/APK和macOS Hosted iOS无签名构建通过；按原验收条件仍需Android真机启动 |
 | G0-03 | NestJS API与Worker | ✅ | 两进程连接真实PostgreSQL和隔离Redis启动，健康与优雅关闭路径存在 |
 | G0-04 | Docker Compose本地依赖 | 🟡 | `docker-compose.yml`存在；WSL依赖已验证，完整Compose组合尚未在当前机复现 |
 | G0-05 | Prisma迁移 | ✅ | PostgreSQL 17.10空库2个迁移、32张表、Schema最新 |
 | G0-06 | OpenAPI基线 | ✅ | `/v1`、统一错误体、`docs/openapi.json`、生成与CI差异检查 |
-| G0-07 | CI | ⏳ | `.github/workflows/ci.yml`含Node/PG/Android/iOS；需Git远端和Hosted运行全绿 |
+| G0-07 | CI | 🟡 | 提交`3c248eb`的Hosted Push CI中Node/PG/Redis/Android/iOS全绿；仍需PR事件成功记录并配置Required Checks |
 | G0-08 | 配置与密钥 | ✅ | `.env.example`、Zod校验、Git忽略和密钥快速失败；生产密钥另见配置清单 |
 | G0-09 | 请求追踪/日志脱敏 | ✅ | 请求ID、日志白名单、敏感字段测试 |
 | G0-10 | 功能开关 | ✅ | `EXTRA_EXECUTION`环境/家庭/用户作用域、内部接口和审计 |
@@ -38,7 +38,7 @@
 | SP-03 | Drift离线恢复 | ✅ | 文件数据库重开保留requestId/payload/PENDING |
 | SP-04 | BullMQ延迟与取消 | ✅ | 任务完成取消+发送前DB重检；Worker重启测试 |
 
-G0下一步：配置受控Git远端，推送分支，取得Hosted Node/Android/iOS首次全绿；随后补Docker Compose新环境复现和JPush真机Spike。
+G0下一步：用真实PR验证`pull_request`路径并为`main`配置Required Checks；随后补Android真机启动、Docker Compose新环境复现和JPush真机Spike。
 
 ---
 
@@ -248,9 +248,9 @@ G9下一步：完成staging和平台配置后执行设备/网络/性能/审核�
 
 ### 12.2 未通过或未执行
 
-- [ ] Hosted GitHub Actions全绿
+- [x] Hosted GitHub Actions Push流水线全绿（#29883750457）
 - [ ] Docker Compose全组合在新环境复现
-- [ ] macOS iOS无签名构建
+- [x] macOS Hosted Runner iOS无签名构建
 - [ ] Android正式Release签名构建
 - [ ] Android四家厂商推送矩阵
 - [ ] APNs/TestFlight通知和深链
@@ -388,11 +388,11 @@ Worker开发环境使用`DevelopmentPushProvider`；真实发送需要JPush配�
 - [x] OSS生命周期模板
 - [x] 部署/运维/恢复/封测手册
 
-### 15.2 没有
+### 15.2 外部配置状态
 
-- [ ] Git远端仓库URL和写权限
+- [x] Git远端仓库URL和写权限（`liyimil/HECHONG`）
 - [ ] 分支保护/Required Checks
-- [ ] Hosted CI secrets和成功记录
+- [x] Hosted CI成功记录（当前检查使用测试环境变量，不依赖仓库Secrets）
 - [ ] Docker运行时在当前机器的完整Compose验证
 - [ ] staging ECS/容器运行环境
 - [ ] staging RDS PostgreSQL
