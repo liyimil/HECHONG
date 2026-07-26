@@ -100,6 +100,23 @@ class TodayController extends AsyncNotifier<TodayData> {
     await refresh();
   }
 
+  Future<void> skip(TodayTask task, {required String reasonCode}) async {
+    final householdId = state.requireValue.householdId;
+    await ref
+        .read(todayRepositoryProvider)
+        .skip(householdId, task, reasonCode: reasonCode);
+    unawaited(
+      ref
+          .read(analyticsProvider)
+          .record(
+            'CARE_TASK_SKIPPED',
+            householdId: householdId,
+            properties: {'taskType': task.taskType, 'source': 'APP'},
+          ),
+    );
+    await refresh();
+  }
+
   Future<Map<String, dynamic>> audit(TodayTask task) {
     final householdId = state.requireValue.householdId;
     return ref.read(todayRepositoryProvider).audit(householdId, task.id);

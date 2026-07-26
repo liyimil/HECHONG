@@ -8,6 +8,7 @@ coverage/
 .flutter-plugins-dependencies
 .idea/
 .vscode/
+.appmanager/
 .DS_Store
 *.log
 .env

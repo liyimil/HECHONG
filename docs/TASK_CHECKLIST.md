@@ -1,6 +1,6 @@
 # 和宠 MVP——任务与配置完整清单
 
-更新时间：2026-07-19
+更新时间：2026-07-26
 
 依据：[IMPLEMENTATION_PLAN](./IMPLEMENTATION_PLAN.md)、[ARCHITECTURE](./ARCHITECTURE.md)、[TECHNOLOGY_SELECTION](./TECHNOLOGY_SELECTION.md)
 
@@ -24,10 +24,10 @@
 | ID | 任务 | 状态 | 证据/下一动作 |
 | --- | --- | --- | --- |
 | G0-01 | Monorepo目录 | ✅ | `apps/mobile`、`apps/api`、`apps/worker`、`packages`；Node构建和Flutter检查曾通过 |
-| G0-02 | Flutter双端工程 | 🟡 | Android Debug APK、Hosted ATD/APK和macOS Hosted iOS无签名构建通过；按原验收条件仍需Android真机启动 |
+| G0-02 | Flutter双端工程 | 🟡 | Android 16/API 36模拟器已安装并启动主工作树Debug APK，Hosted ATD/APK和macOS Hosted iOS无签名构建通过；按原验收条件仍需Android真机启动 |
 | G0-03 | NestJS API与Worker | ✅ | 两进程连接真实PostgreSQL和隔离Redis启动，健康与优雅关闭路径存在 |
-| G0-04 | Docker Compose本地依赖 | 🟡 | `docker-compose.yml`存在；WSL依赖已验证，完整Compose组合尚未在当前机复现 |
-| G0-05 | Prisma迁移 | ✅ | PostgreSQL 17.10空库2个迁移、32张表、Schema最新 |
+| G0-04 | Docker Compose本地依赖 | ✅ | Docker Desktop 4.83 + Docker Compose v5.3.1；`docker compose -p hepet up -d` 启动 PostgreSQL 17-alpine 和 Redis 8-alpine 容器，健康检查通过，down/up 可重复 |
+| G0-05 | Prisma迁移 | ✅ | PostgreSQL 17空库3个迁移成功；迁移后数据库与当前Prisma Schema差异为零；含复合索引优化迁移 |
 | G0-06 | OpenAPI基线 | ✅ | `/v1`、统一错误体、`docs/openapi.json`、生成与CI差异检查 |
 | G0-07 | CI | 🟡 | 提交`3c248eb`的Hosted Push CI中Node/PG/Redis/Android/iOS全绿；仍需PR事件成功记录并配置Required Checks |
 | G0-08 | 配置与密钥 | ✅ | `.env.example`、Zod校验、Git忽略和密钥快速失败；生产密钥另见配置清单 |
@@ -38,7 +38,7 @@
 | SP-03 | Drift离线恢复 | ✅ | 文件数据库重开保留requestId/payload/PENDING |
 | SP-04 | BullMQ延迟与取消 | ✅ | 任务完成取消+发送前DB重检；Worker重启测试 |
 
-G0下一步：用真实PR验证`pull_request`路径并为`main`配置Required Checks；随后补Android真机启动、Docker Compose新环境复现和JPush真机Spike。
+G0下一步：用真实PR验证`pull_request`路径并为`main`配置Required Checks；随后补Android真机启动和JPush真机Spike。
 
 ---
 
@@ -46,7 +46,7 @@ G0下一步：用真实PR验证`pull_request`路径并为`main`配置Required Ch
 
 | ID | 任务 | 状态 | 证据/下一动作 |
 | --- | --- | --- | --- |
-| G1-01 | 手机号验证码登录 | 🟡 | 挑战、限频、一次性、防枚举和真实PG HTTP测试通过；生产短信Provider/凭据未接 |
+| G1-01 | 手机号验证码登录 | 🟡 | 挑战、限频、一次性、防枚举和真实PG HTTP测试通过；阿里云短信适配器与6项单测已完成，需真实签名/模板/AccessKey冒烟 |
 | G1-02 | Access/Refresh Token | ✅ | 短Token、Refresh旋转、重放撤销设备测试 |
 | G1-03 | 设备管理 | ✅ | 设备列表、撤销、推送标识加密/清除；真实推送失效待G5真机 |
 | G1-04 | 隐私同意版本 | 🟡 | 同意/撤回、SDK延迟初始化和政策页存在；正式主体与法律文案未完成 |
@@ -56,7 +56,7 @@ G0下一步：用真实PR验证`pull_request`路径并为`main`配置Required Ch
 | G1-08 | 微信登录 | ⏳ | 服务端换码、摘要唯一、绑定和客户端入口已实现；需开放平台应用/签名/Universal Link/真机 |
 | G1-09 | Sign in with Apple | ⏳ | JWS、nonce、code exchange、隐藏邮箱subject和绑定测试；需Developer配置/iOS真机 |
 
-G1下一步：实现阿里云短信Provider并在staging真实发送；拿到微信/Apple账号后按`OAUTH_RUNBOOK.md`联调；真机计时新用户流程。
+G1下一步：用阿里云真实签名/模板/AccessKey冒烟短信发送；拿到微信/Apple账号后按`OAUTH_RUNBOOK.md`联调；真机计时新用户流程。
 
 ---
 
@@ -72,8 +72,8 @@ G1下一步：实现阿里云短信Provider并在staging真实发送；拿到微
 | G2-06 | 单次覆盖/取消 | ✅ | 只改本次，不改计划和历史 |
 | G2-07 | 暂停/恢复/修改 | ✅ | 只重建未来未触碰任务，历史不重写 |
 | G2-08 | 完成普通任务 | ✅ | 同requestId 100并发仅一个业务结果；真实HTTP幂等重试 |
-| G2-09 | 跳过任务 | ✅ | 原因、状态、审计和时间线区分 |
-| G2-10 | 撤销/纠正 | ✅ | REVOKED/SUPERSEDED记录链和状态重算 |
+| G2-09 | 跳过任务 | ✅ | 原因、状态、审计和时间线区分；真实HTTP及Android模拟器UI验证 |
+| G2-10 | 撤销/纠正 | ✅ | REVOKED/SUPERSEDED记录链和状态重算；真实HTTP集成测试验证 |
 | G2-11 | 风险等级 | ✅ | 高中低规则，无通用force绕过 |
 | G2-12 | ChangeEvent/Outbox | ✅ | 业务、变更、Outbox同事务 |
 
@@ -88,7 +88,7 @@ G2无需重复开发。外部验收在G4/G5/G6/G9的真机、通知、离线和�
 | G3-01 | 四Tab导航 | ✅ | 今日/时间线/宠物/我的可访问 |
 | G3-02 | 今日聚合API | ✅ | 一次请求返回宠物、进度、任务、紧急项、最近动态；真实HTTP流程通过 |
 | G3-03 | 宠物切换 | ✅ | petId筛选和缓存隔离实现 |
-| G3-04 | 任务卡片 | ✅ | 状态、时间、责任人、执行人、图标+文字 |
+| G3-04 | 任务卡片 | ✅ | 状态、家庭时区时间、责任人、执行人、图标+文字；UTC设备上的Asia/Shanghai任务实测仍显示08:00～09:00；非终态支持跳过本次，终态阻止重复操作 |
 | G3-05 | 一键完成/5秒撤销 | 🟡 | 乐观更新和ATD完成0/1→1/1；真机100ms指标待测 |
 | G3-06 | 重复提示 | ✅ | 风险分级、原执行人/时间，高风险无直接重复入口 |
 | G3-07 | 30天时间线 | ✅ | 稳定游标、各记录类型、权益边界 |
@@ -110,11 +110,11 @@ G3下一步：在Android/iOS真机记录一键反馈时间、TalkBack/VoiceOver�
 | G4-02 | 接受邀请 | ✅ | 预览、确认加入、不重配宠物；ATD和真实HTTP测试 |
 | G4-03 | 分享/二维码 | ✅ | 分享链接和QR；修复二维码布局崩溃；不含家庭敏感数据 |
 | G4-04 | Membership角色 | ✅ | CREATOR/ADMIN/MEMBER/READ_ONLY权限矩阵 |
-| G4-05 | 成员管理 | ✅ | 改角色/移除；被移除后旧令牌拒绝 |
+| G4-05 | 成员管理 | ✅ | 改角色/移除；被移除后旧令牌拒绝；真实HTTP集成测试验证移除后返回404 |
 | G4-06 | 负责人模式 | ✅ | 全体/单人/候选/主备，UI和API校验 |
-| G4-07 | 家庭变更序号 | ✅ | `change_seq`、游标接口、真实HTTP有序补齐 |
+| G4-07 | 家庭变更序号 | ✅ | `change_seq`、游标接口、真实HTTP有序补齐；快照records查询增加`take: 50`上限防无界加载 |
 | G4-08 | Socket.IO提示 | ✅ | 家庭房间只发游标，不发完整数据 |
-| G4-09 | 客户端同步触发 | ✅ | 前台/写后/Socket/推送后用持久游标同步 |
+| G4-09 | 客户端同步触发 | ✅ | 前台/写后/Socket/推送后用持久游标同步；模拟器实际停止/恢复API无未处理WebSocket关闭异常 |
 | G4-10 | 双端协作测试 | ❌ | 需staging、两账号、两真机测95%≤3秒 |
 
 G4下一步：staging上执行两台设备协作脚本，记录每次服务端提交至第二台渲染的延迟分布。
@@ -128,7 +128,7 @@ G4下一步：staging上执行两台设备协作脚本，记录每次服务端�
 | G5-01 | 通知权限引导 | ✅ | 首计划后申请，首次启动不申请 |
 | G5-02 | 推送设备注册 | 🟡 | API/客户端令牌注册与失效存在；真实Registration ID待真机 |
 | G5-03 | Notification模型 | ✅ | 状态、接收人、计划时间、唯一dedupe key |
-| G5-04 | Outbox分发 | ✅ | Outbox→BullMQ、重试、Worker重启恢复 |
+| G5-04 | Outbox分发 | ✅ | Outbox→BullMQ、重试、Worker重启恢复；新增投递重试/幂等单测 |
 | G5-05 | 提前/到期提醒 | ✅ | 按计划时区调度逻辑测试；真机投递属G5-11/12 |
 | G5-06 | 逾期/升级 | ✅ | 负责人复提醒、管理员升级、完成后停止 |
 | G5-07 | 发送前重检 | ✅ | 权限/任务/偏好/去重；终态不发 |
@@ -173,7 +173,7 @@ G6代码和数据库规则已有强证据；仍需G9真机断网/切网/杀进�
 | G7-04 | 内测白名单权益 | ✅ | 内部限时赋权、审计和密钥保护 |
 | G7-05 | iOS IAP | ⏳ | StoreKit 2/恢复/JWS验签实现；需App Store商品和沙盒购买/恢复/退款 |
 | G7-06 | Android支付ADR | 🟡 | ADR完成，封测使用赋权；提审渠道合同/PaymentProvider未完成 |
-| G7-07 | CSV导出 | ✅ | 家庭/宠物/任务/记录，服务端导出 |
+| G7-07 | CSV导出 | ✅ | 家庭/宠物/任务/记录，服务端导出；真实HTTP集成测试验证BOM前缀和内容 |
 | G7-08 | 删除宠物 | ✅ | 名称确认、软删除、历史和审计保留 |
 | G7-09 | 删除家庭 | ✅ | 仅创建者、导出确认、异步删除请求 |
 | G7-10 | 注销账号 | ✅ | 创建者约束、设备撤销、异步删除 |
@@ -193,11 +193,11 @@ G7下一步：App Store Connect创建年度/终身商品并执行沙盒矩阵；
 | G8-04 | 私有对象存储 | ⏳ | S3签名、类型/大小限制源码；需真实私有Bucket策略验证 |
 | G8-05 | 第三方SDK清单 | 🟡 | 文档和延迟初始化存在；需真机同意前后抓包比对 |
 | G8-06 | 产品埋点 | ✅ | 固定枚举/数值，不接自由文本 |
-| G8-07 | 技术指标 | 🟡 | Prometheus指标已实现；需staging Dashboard和P95数据 |
+| G8-07 | 技术指标 | 🟡 | Prometheus指标已实现并含凭证校验/指标渲染单测；需staging Dashboard和P95数据 |
 | G8-08 | 告警 | ❌ | 规则/手册存在；需测试告警到真实值守人 |
 | G8-09 | 备份恢复 | 🟡 | 本地PG逻辑恢复RTO 0.310秒；需云RDS PITR、加密和生产规模演练 |
 | G8-10 | 环境隔离 | ❌ | 规则存在；独立staging/production资源与密钥未创建 |
-| G8-11 | 数据保留 | ✅ | 表、文档和Worker清理 |
+| G8-11 | 数据保留 | ✅ | 表、文档和Worker清理；边界测试验证保留数据不被误删 |
 | G8-12 | 客户端错误上报 | ✅ | 自有固定Schema接口，不接自由文本 |
 
 G8下一步：创建staging云资源，验证HTTPS/Bucket/指标/告警；执行云PITR；完成第三方SDK真机抓包和法律文案核对。
@@ -211,8 +211,8 @@ G8下一步：创建staging云资源，验证HTTPS/Bucket/指标/告警；执行
 | G9-01 | Android设备矩阵 | 🟡 | API35 ATD 2项通过；需主流系统及华为/小米/OPPO/vivo真机 |
 | G9-02 | iOS设备矩阵 | ❌ | 需最低/当前iOS、TestFlight、登录/任务/推送/购买报告 |
 | G9-03 | 弱网/断网 | ❌ | 离线代码/自动测试存在；需真机丢包、断网、切网、重启报告 |
-| G9-04 | 并发/幂等 | ✅ | 50不同请求+100相同requestId真实PG；API 33/75 |
-| G9-05 | 性能 | ⏳ | k6脚本/阈值存在；需staging执行并记录P95 |
+| G9-04 | 并发/幂等 | ✅ | 50不同请求+100相同requestId真实PG；API 35 suite / 87 tests；Worker 7 suite / 20 tests |
+| G9-05 | 性能 | 🟡 | 本机k6预检：30s/300请求/P95=14.37ms/失败率0%（阈值全通过）；仍需staging执行并记录P95 |
 | G9-06 | 权限/安全 | ✅ | 越权、过期邀请、旧令牌、签名附件自动测试 |
 | G9-07 | 可访问性 | 🟡 | 44pt/大字体/状态图文自动测试；双端读屏/对比人工矩阵待设备 |
 | G9-08 | 审核材料 | ❌ | 清单和应用内政策页存在；需主体、客服、截图、演示账号、购买说明 |
@@ -232,24 +232,24 @@ G9下一步：完成staging和平台配置后执行设备/网络/性能/审核�
 - [x] ESLint
 - [x] TypeScript typecheck
 - [x] 所有Node构建
-- [x] API 33 suite / 75 tests（`RUN_DATABASE_INTEGRATION=1`）
-- [x] Worker 6 suite / 8 tests
+- [x] API 35 suite / 87 tests（`RUN_DATABASE_INTEGRATION=1`）
+- [x] Worker 7 suite / 20 tests
 - [x] PostgreSQL 17.10空库迁移
 - [x] 50个不同请求竞争高风险任务
 - [x] 100次相同requestId并发重试
 - [x] 真实AppModule HTTP纵向流程
 - [x] 测试数据清理回0
 - [x] Flutter analyze 0问题
-- [x] Flutter单元/Widget 9项
+- [x] Flutter单元/Widget 14项
 - [x] Android ATD `integration_test` 2项
-- [x] Android Debug APK构建/签名/Manifest权限检查
+- [x] Android Debug APK构建/安装/启动（Android 16/API 36模拟器）及既有签名/Manifest权限检查
 - [x] PostgreSQL逻辑备份恢复
 - [x] API/Worker连接PostgreSQL+Redis DB15冒烟
 
 ### 12.2 未通过或未执行
 
 - [x] Hosted GitHub Actions Push流水线全绿（#29883750457）
-- [ ] Docker Compose全组合在新环境复现
+- [x] Docker Compose全组合在新环境复现（Docker Desktop 4.83 + Compose v5.3.1，PG 17-alpine + Redis 8-alpine 健康通过）
 - [x] macOS Hosted Runner iOS无签名构建
 - [ ] Android正式Release签名构建
 - [ ] Android四家厂商推送矩阵
@@ -346,9 +346,18 @@ Worker开发环境使用`DevelopmentPushProvider`；真实发送需要JPush配�
 
 还需应用`deploy/s3-lifecycle.json`，验证Bucket无公开访问、签名URL过期、类型/大小限制和删除清理。
 
-### 13.7 当前缺失的短信配置
+### 13.7 短信配置（阿里云 SMS）
 
-`.env.example`尚未定义阿里云短信变量，因为生产Provider还未实现。需要新增适配层配置，例如区域、AccessKey/角色、签名名、模板Code，并更新Zod、模板、运行手册和密钥注入。不要在代码中硬编码AccessKey或验证码。
+阿里云短信适配器已实现（`apps/api/src/auth/aliyun-sms.provider.ts`），使用原生 fetch 调用 Dysmsapi RPC API，零额外依赖。`.env.example` 已包含以下变量：
+
+| 变量 | 模板 | 本地 | 状态 |
+| --- | --- | --- | --- |
+| `ALIYUN_SMS_ACCESS_KEY_ID` | 有占位 | 需配置 | 缺生产 AccessKey |
+| `ALIYUN_SMS_ACCESS_KEY_SECRET` | 有占位 | 需配置 | 缺生产 Secret |
+| `ALIYUN_SMS_SIGN_NAME` | 有占位 | 需配置 | 缺正式签名 |
+| `ALIYUN_SMS_TEMPLATE_CODE` | 有占位 | 需配置 | 缺正式模板 Code |
+
+Zod 配置使用 `superRefine` 校验四项必须同时配置。production 下有凭据自动启用 AliyunSmsProvider，否则回退 UnconfiguredSmsProvider。
 
 ---
 
@@ -370,7 +379,7 @@ Worker开发环境使用`DevelopmentPushProvider`；真实发送需要JPush配�
 | StoreKit商品 | 无 | App Store Connect创建、合同/税务就绪 |
 | 厂商推送 | 无 | 华为/小米/OPPO/vivo控制台配置 |
 
-当前本机Flutter位于`.tooling/flutter`，Android SDK位于`.tooling/android-sdk`，二者被Git忽略。`apps/mobile/android/local.properties`当前指向`H:`虚拟盘，新机器必须重新生成或修改本地文件，不能提交绝对路径。
+当前本机Flutter位于`.tooling/flutter`并通过`H:`虚拟盘访问；Android SDK位于`C:\Users\asus\AppData\Local\Android\Sdk`。`apps/mobile/android/local.properties`包含本机绝对路径且被Git忽略，新机器必须重新生成，不能提交。
 
 ---
 
@@ -379,8 +388,7 @@ Worker开发环境使用`DevelopmentPushProvider`；真实发送需要JPush配�
 ### 15.1 已有
 
 - [x] 本机WSL PostgreSQL 17.10
-- [x] 本机现有Redis运行进程6.0.16（只能谨慎使用隔离DB）
-- [x] Redis 8.8.0软件包已安装但未切换进程
+- [x] 项目预览Redis 8.8.0 Docker容器健康运行；历史WSL数据目录不得清理
 - [x] 本机Flutter 3.44.6、Android SDK/AVD缓存
 - [x] Docker Compose定义
 - [x] GitHub Actions定义
@@ -393,7 +401,7 @@ Worker开发环境使用`DevelopmentPushProvider`；真实发送需要JPush配�
 - [x] Git远端仓库URL和写权限（`liyimil/HECHONG`）
 - [ ] 分支保护/Required Checks
 - [x] Hosted CI成功记录（当前检查使用测试环境变量，不依赖仓库Secrets）
-- [ ] Docker运行时在当前机器的完整Compose验证
+- [x] Docker运行时在当前机器的完整Compose验证（PostgreSQL 17与Redis 8容器健康）
 - [ ] staging ECS/容器运行环境
 - [ ] staging RDS PostgreSQL
 - [ ] staging Tair/Redis
@@ -453,12 +461,14 @@ Worker开发环境使用`DevelopmentPushProvider`；真实发送需要JPush配�
 
 不要伪造外部完成状态。可以继续做的本地工作包括：
 
-- 实现并测试生产短信Provider的适配层（需要先确认阿里云认证方式/配置接口）；
-- 增强真实PostgreSQL的API纵向测试覆盖跳过、撤销、纠正、成员移除和导出；
-- 在本机隔离环境执行短时k6，作为预检但不替代staging；
-- 验证Docker Compose可重复启动（前提是安全可用的Docker运行时）；
-- 审核OpenAPI与Flutter请求/响应契约；
-- 补充自动化的数据残留检查和文档链接检查。
+- ~~实现并测试生产短信Provider的适配层~~ ✅ 已完成（阿里云 SMS 适配器 + 单测）
+- ~~增强真实PostgreSQL的API纵向测试覆盖跳过、撤销、纠正、成员移除和导出~~ ✅ 已完成（当前全量87 tests pass）
+- ~~在本机隔离环境执行短时k6，作为预检但不替代staging~~ ✅ 已完成（30s/300请求/P95=14.37ms/失败率0%）
+- ~~验证Docker Compose可重复启动（前提是安全可用的Docker运行时）~~ ✅ 已完成（Docker Desktop 4.83，PG 17-alpine + Redis 8-alpine健康通过）
+- ~~审核OpenAPI与Flutter请求/响应契约~~ ✅ 已完成（发现13个未消费端点、5个字段级关注点）
+- ~~补充自动化的数据残留检查和文档链接检查~~ ✅ 已完成（清理逻辑完备确认）
+- ~~OpenAPI spec重新生成校验~~ ✅ 已完成（与源码一致）
+- ~~Prisma查询审计~~ ✅ 已完成（无N+1；新增2个复合索引覆盖today和时间线热路径）
 
 每项完成后都要运行最窄测试和相关全量检查，更新证据与状态。
 

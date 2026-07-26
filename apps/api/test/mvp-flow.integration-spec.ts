@@ -169,7 +169,7 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
     await app?.close();
   });
 
-  it('runs login, care, invitation and durable sync through the real HTTP stack', async () => {
+  it('runs login, care, skip, revoke, correct, export, invitation, member removal and sync through the real HTTP stack', async () => {
     const creator = await login(mainlandPhone());
     const memberPhone = mainlandPhone();
 
@@ -352,5 +352,182 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
     );
     expect(changes.nextCursor).toBe(changes.householdCursor);
     expect(changes.hasMore).toBe(false);
-  });
+
+    // ── Skip task (second care plan) ──────────────────────────────────
+    const skipPlanResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-plans`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({
+        petId: pet.id,
+        name: '午餐',
+        taskType: 'FEEDING',
+        riskLevel: 'LOW',
+        timezone: 'Asia/Shanghai',
+        scheduleType: 'DAILY_FIXED',
+        localTime: '12:00',
+        windowMinutes: 60,
+        startDate: shanghaiDate(),
+      })
+      .expect(201);
+    const skipPlan = bodyAs<{ id: string; generatedTaskCount: number }>(skipPlanResponse);
+    aggregateIds.push(skipPlan.id);
+    expect(skipPlan.generatedTaskCount).toBeGreaterThanOrEqual(1);
+
+    const todayForSkipResponse = await request(server())
+      .get(`/v1/households/${household.id}/today?timezone=Asia%2FShanghai`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .expect(200);
+    const todayForSkip = bodyAs<{
+      tasks: Array<{ id: string; version: number; status: string; name: string }>;
+    }>(todayForSkipResponse);
+    const skipTask = todayForSkip.tasks.find((t) => t.name === '午餐' && t.status === 'SCHEDULED');
+    expect(skipTask).toBeDefined();
+    if (!skipTask) throw new Error('Skip task not found in today response');
+    aggregateIds.push(skipTask.id);
+
+    const skipResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-tasks/${skipTask.id}/skip`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({
+        requestId: randomUUID(),
+        expectedVersion: skipTask.version,
+        reasonCode: 'NOT_NEEDED',
+        source: 'APP',
+      })
+      .expect(201);
+    const skipResult = bodyAs<{
+      task: { id: string; status: string };
+      record?: { id: string; type: string; reasonCode: string };
+    }>(skipResponse);
+    expect(skipResult.task).toMatchObject({ id: skipTask.id, status: 'SKIPPED' });
+    expect(skipResult.record?.type).toBe('SKIP');
+    expect(skipResult.record?.reasonCode).toBe('NOT_NEEDED');
+    if (skipResult.record) aggregateIds.push(skipResult.record.id);
+
+    // ── Revoke care record (undo the first completion) ────────────────
+    const revokeResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-records/${firstCompletion.record.id}/revoke`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({
+        requestId: randomUUID(),
+        expectedTaskVersion: firstCompletion.task.version,
+        reasonCode: 'NOT_PERFORMED',
+      })
+      .expect(201);
+    const revokeResult = bodyAs<{
+      task: { id: string; status: string; version: number };
+      originalRecord: { id: string; validity: string };
+      appendedRecord: { id: string; type: string; reasonCode: string };
+    }>(revokeResponse);
+    expect(revokeResult.originalRecord.validity).toBe('REVOKED');
+    expect(revokeResult.appendedRecord.type).toBe('REVOCATION');
+    expect(revokeResult.appendedRecord.reasonCode).toBe('NOT_PERFORMED');
+    aggregateIds.push(revokeResult.appendedRecord.id);
+
+    // ── Correct care record (create a new completion, then correct it) ─
+    const correctPlanResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-plans`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({
+        petId: pet.id,
+        name: '晚餐',
+        taskType: 'FEEDING',
+        riskLevel: 'LOW',
+        timezone: 'Asia/Shanghai',
+        scheduleType: 'DAILY_FIXED',
+        localTime: '18:00',
+        windowMinutes: 60,
+        startDate: shanghaiDate(),
+      })
+      .expect(201);
+    const correctPlan = bodyAs<{ id: string; generatedTaskCount: number }>(correctPlanResponse);
+    aggregateIds.push(correctPlan.id);
+    expect(correctPlan.generatedTaskCount).toBeGreaterThanOrEqual(1);
+
+    const todayForCorrectResponse = await request(server())
+      .get(`/v1/households/${household.id}/today?timezone=Asia%2FShanghai`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .expect(200);
+    const todayForCorrect = bodyAs<{
+      tasks: Array<{ id: string; version: number; status: string; name: string }>;
+    }>(todayForCorrectResponse);
+    const correctTask = todayForCorrect.tasks.find(
+      (t) => t.name === '晚餐' && t.status === 'SCHEDULED',
+    );
+    expect(correctTask).toBeDefined();
+    if (!correctTask) throw new Error('Correct task not found in today response');
+    aggregateIds.push(correctTask.id);
+
+    const correctCompletionResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-tasks/${correctTask.id}/complete`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({
+        requestId: randomUUID(),
+        expectedVersion: correctTask.version,
+        performedAt: new Date().toISOString(),
+        source: 'APP',
+      })
+      .expect(201);
+    const correctCompletion = bodyAs<{
+      task: { id: string; version: number };
+      record: { id: string };
+    }>(correctCompletionResponse);
+    aggregateIds.push(correctCompletion.record.id);
+
+    const correctResponse = await request(server())
+      .post(`/v1/households/${household.id}/care-records/${correctCompletion.record.id}/correct`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({
+        requestId: randomUUID(),
+        expectedTaskVersion: correctCompletion.task.version,
+        performedAt: new Date().toISOString(),
+        reasonCode: 'WRONG_TIME',
+        source: 'APP',
+      })
+      .expect(201);
+    const correctResult = bodyAs<{
+      task: { id: string; version: number };
+      originalRecord: { id: string; validity: string };
+      appendedRecord: { id: string; type: string; reasonCode: string };
+    }>(correctResponse);
+    expect(correctResult.originalRecord.validity).toBe('SUPERSEDED');
+    expect(correctResult.appendedRecord.type).toBe('CORRECTION');
+    expect(correctResult.appendedRecord.reasonCode).toBe('WRONG_TIME');
+    aggregateIds.push(correctResult.appendedRecord.id);
+
+    // ── CSV export (creator, before member removal) ───────────────────
+    const exportResponse = await request(server())
+      .get(`/v1/households/${household.id}/exports/care-data.csv`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .expect(200);
+    expect(exportResponse.headers['content-type']).toMatch(/text\/csv/);
+    expect(exportResponse.headers['content-disposition']).toMatch(/attachment/);
+    const csvText = exportResponse.text;
+    expect(csvText.charCodeAt(0)).toBe(0xfeff); // BOM prefix
+    expect(csvText).toContain('household');
+    expect(csvText).toContain('团子');
+
+    // ── Member removal ────────────────────────────────────────────────
+    const removalResponse = await request(server())
+      .post(`/v1/households/${household.id}/members/${member.userId}/revoke`)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({
+        requestId: randomUUID(),
+        expectedVersion: 1,
+      })
+      .expect(201);
+    const removal = bodyAs<{
+      userId: string;
+      status: string;
+      version: number;
+    }>(removalResponse);
+    expect(removal.userId).toBe(member.userId);
+    expect(removal.status).toBe('REVOKED');
+
+    // Removed member can no longer access household
+    await request(server())
+      .get(`/v1/households/${household.id}`)
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .expect(404);
+  }, 30_000);
 });

@@ -8,6 +8,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../api/api_client.dart';
 import '../auth/session_store.dart';
 import '../database/app_database.dart';
+import 'safe_web_socket_connector.dart';
 
 class SyncCoordinator {
   SyncCoordinator({
@@ -102,6 +103,7 @@ class SyncCoordinator {
           .disableAutoConnect()
           .enableReconnection()
           .setAuth({'token': session.accessToken})
+          .setWebSocketConnector(connectSafeWebSocket)
           .build(),
     );
     _socket = socket;

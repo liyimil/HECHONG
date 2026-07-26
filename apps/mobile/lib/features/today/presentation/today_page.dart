@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/time/household_time.dart';
 import '../data/today_models.dart';
 import '../today_controller.dart';
 
@@ -49,6 +49,7 @@ class TodayPage extends ConsumerWidget {
               for (final conflict in data.offlineConflicts)
                 _OfflineConflictCard(
                   conflict: conflict,
+                  timezone: data.timezone,
                   task: data.tasks
                       .where((task) => task.id == conflict.taskId)
                       .firstOrNull,
@@ -94,7 +95,10 @@ class TodayPage extends ConsumerWidget {
                   TodayTaskCard(
                     key: ValueKey('urgent-${task.id}'),
                     task: task,
-                    onPressed: () => _handleTask(context, ref, task),
+                    timezone: data.timezone,
+                    onPressed: () =>
+                        _handleTask(context, ref, task, data.timezone),
+                    onSkip: () => _handleSkip(context, ref, task),
                   ),
               ],
               const SizedBox(height: 20),
@@ -107,15 +111,21 @@ class TodayPage extends ConsumerWidget {
                   TodayTaskCard(
                     key: ValueKey('all-${task.id}'),
                     task: task,
-                    onPressed: () => _handleTask(context, ref, task),
+                    timezone: data.timezone,
+                    onPressed: () =>
+                        _handleTask(context, ref, task, data.timezone),
+                    onSkip: () => _handleSkip(context, ref, task),
                   ),
               if (data.recentActivity != null) ...[
                 const SizedBox(height: 12),
-                _RecentActivityCard(activity: data.recentActivity!),
+                _RecentActivityCard(
+                  activity: data.recentActivity!,
+                  timezone: data.timezone,
+                ),
               ],
               const SizedBox(height: 12),
               Text(
-                '最后更新：${DateFormat('HH:mm').format(data.generatedAt.toLocal())}',
+                '最后更新：${formatHouseholdTime(data.generatedAt, data.timezone)}',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -130,9 +140,18 @@ class TodayPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     TodayTask task,
+    String timezone,
   ) async {
     if (task.status == 'COMPLETED') {
-      await _handleCompletedTask(context, ref, task);
+      await _handleCompletedTask(context, ref, task, timezone);
+      return;
+    }
+    if (task.status == 'SKIPPED' || task.status == 'CANCELED') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(task.status == 'SKIPPED' ? '本次任务已跳过' : '本次任务已取消'),
+        ),
+      );
       return;
     }
     if (task.riskLevel == 'HIGH') {
@@ -194,15 +213,66 @@ class TodayPage extends ConsumerWidget {
     }
   }
 
-  Future<void> _handleCompletedTask(
+  Future<void> _handleSkip(
     BuildContext context,
     WidgetRef ref,
     TodayTask task,
   ) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text('跳过“${task.name}”本次任务？'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Text('只跳过本次任务，不会暂停或修改后续计划；原因会保留在家庭时间线。'),
+          ),
+          for (final option in const [
+            ('NOT_NEEDED', '本次不需要'),
+            ('PET_UNAVAILABLE', '宠物暂时不在'),
+            ('VET_INSTRUCTION', '遵照兽医明确指示'),
+            ('OTHER', '其他原因'),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, option.$1),
+              child: Text(option.$2),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (reason == null || !context.mounted) return;
+    try {
+      await ref
+          .read(todayControllerProvider.notifier)
+          .skip(task, reasonCode: reason);
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('本次任务已跳过')));
+      }
+    } on ApiException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
+
+  Future<void> _handleCompletedTask(
+    BuildContext context,
+    WidgetRef ref,
+    TodayTask task,
+    String timezone,
+  ) async {
     final record = task.latestRecord;
     final detail = record == null
         ? '该任务已经完成。'
-        : '已由${record.actor.nickname}于${DateFormat('HH:mm').format(record.performedAt.toLocal())}完成。';
+        : '已由${record.actor.nickname}于${formatHouseholdTime(record.performedAt, timezone)}完成。';
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -241,7 +311,7 @@ class TodayPage extends ConsumerWidget {
     );
     if (!context.mounted || action == null) return;
     if (action == 'audit') {
-      await _showAudit(context, ref, task);
+      await _showAudit(context, ref, task, timezone);
       return;
     }
     if (action == 'revoke') {
@@ -343,6 +413,7 @@ class TodayPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     TodayTask task,
+    String timezone,
   ) async {
     try {
       final result = await ref
@@ -377,14 +448,14 @@ class TodayPage extends ConsumerWidget {
                                 item['actor'] as Map<String, dynamic>?;
                             final performedAt = DateTime.parse(
                               item['performedAt'] as String,
-                            ).toLocal();
+                            );
                             return ListTile(
                               leading: Icon(
                                 _recordIcon(item['type'] as String),
                               ),
                               title: Text(_recordTitle(item['type'] as String)),
                               subtitle: Text(
-                                '${actor?['nickname'] ?? '家庭成员'} · ${DateFormat('MM-dd HH:mm').format(performedAt)}'
+                                '${actor?['nickname'] ?? '家庭成员'} · ${formatHouseholdTime(performedAt, timezone, pattern: 'MM-dd HH:mm')}'
                                 '${item['reasonCode'] == null ? '' : '\n原因：${item['reasonCode']}'}',
                               ),
                               trailing: Text(
@@ -433,8 +504,9 @@ class TodayPage extends ConsumerWidget {
 }
 
 class _RecentActivityCard extends StatelessWidget {
-  const _RecentActivityCard({required this.activity});
+  const _RecentActivityCard({required this.activity, required this.timezone});
   final RecentActivity activity;
+  final String timezone;
 
   @override
   Widget build(BuildContext context) {
@@ -453,7 +525,7 @@ class _RecentActivityCard extends StatelessWidget {
         leading: const Icon(Icons.history),
         title: const Text('最近家庭动态'),
         subtitle: Text(
-          '$actor$action · ${DateFormat('HH:mm').format(activity.occurredAt.toLocal())}',
+          '$actor$action · ${formatHouseholdTime(activity.occurredAt, timezone)}',
         ),
       ),
     );
@@ -463,11 +535,13 @@ class _RecentActivityCard extends StatelessWidget {
 class _OfflineConflictCard extends StatelessWidget {
   const _OfflineConflictCard({
     required this.conflict,
+    required this.timezone,
     required this.task,
     required this.onAcceptServer,
   });
 
   final OfflineConflict conflict;
+  final String timezone;
   final TodayTask? task;
   final Future<void> Function() onAcceptServer;
 
@@ -490,11 +564,11 @@ class _OfflineConflictCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              '你在 ${DateFormat('HH:mm').format(conflict.localPerformedAt.toLocal())} 离线记录了“${task?.name ?? '任务'}”。',
+              '你在 ${formatHouseholdTime(conflict.localPerformedAt, timezone)} 离线记录了“${task?.name ?? '任务'}”。',
             ),
             if (serverRecord != null)
               Text(
-                '服务端显示已由${serverRecord.actor.nickname}于${DateFormat('HH:mm').format(serverRecord.performedAt.toLocal())}完成。',
+                '服务端显示已由${serverRecord.actor.nickname}于${formatHouseholdTime(serverRecord.performedAt, timezone)}完成。',
               ),
             const SizedBox(height: 8),
             const Text('本地记录不会自动变成第二次有效执行；如确实再次用药，请联系家庭管理员核实并走额外执行流程。'),
@@ -514,10 +588,18 @@ class _OfflineConflictCard extends StatelessWidget {
 }
 
 class TodayTaskCard extends StatelessWidget {
-  const TodayTaskCard({required this.task, required this.onPressed, super.key});
+  const TodayTaskCard({
+    required this.task,
+    required this.timezone,
+    required this.onPressed,
+    this.onSkip,
+    super.key,
+  });
 
   final TodayTask task;
+  final String timezone;
   final VoidCallback onPressed;
+  final VoidCallback? onSkip;
 
   @override
   Widget build(BuildContext context) {
@@ -534,8 +616,8 @@ class TodayTaskCard extends StatelessWidget {
       _ => '全体成员均可完成',
     };
     final subtitle = completed && task.latestRecord != null
-        ? '${task.latestRecord!.actor.nickname} · ${DateFormat('HH:mm').format(task.latestRecord!.performedAt.toLocal())}'
-        : '${task.pet.name} · ${DateFormat('HH:mm').format(task.scheduledStartAt.toLocal())}–${DateFormat('HH:mm').format(task.scheduledEndAt.toLocal())}\n$responsibility';
+        ? '${task.latestRecord!.actor.nickname} · ${formatHouseholdTime(task.latestRecord!.performedAt, timezone)}'
+        : '${task.pet.name} · ${formatHouseholdTime(task.scheduledStartAt, timezone)}–${formatHouseholdTime(task.scheduledEndAt, timezone)}\n$responsibility';
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Semantics(
@@ -598,6 +680,21 @@ class TodayTaskCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (onSkip != null &&
+                      !const [
+                        'COMPLETED',
+                        'SKIPPED',
+                        'CANCELED',
+                      ].contains(task.status))
+                    PopupMenuButton<String>(
+                      tooltip: '更多任务操作',
+                      onSelected: (value) {
+                        if (value == 'skip') onSkip!();
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: 'skip', child: Text('跳过本次')),
+                      ],
+                    ),
                 ],
               ),
             ),

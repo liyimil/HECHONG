@@ -113,6 +113,26 @@ class TodayRepository {
     }
   }
 
+  Future<void> skip(
+    String householdId,
+    TodayTask task, {
+    required String reasonCode,
+  }) async {
+    try {
+      await _api.dio.post<Map<String, dynamic>>(
+        '/households/$householdId/care-tasks/${task.id}/skip',
+        data: {
+          'requestId': const Uuid().v4(),
+          'expectedVersion': task.version,
+          'reasonCode': reasonCode,
+          'source': 'APP',
+        },
+      );
+    } catch (error) {
+      throw _api.mapError(error);
+    }
+  }
+
   Future<void> undo(
     String householdId,
     TodayTask original,

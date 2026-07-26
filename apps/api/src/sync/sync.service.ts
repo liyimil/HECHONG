@@ -101,7 +101,8 @@ export class SyncService {
             orderBy: [{ scheduledStartAt: 'asc' }, { id: 'asc' }],
             include: {
               records: {
-                orderBy: { createdAt: 'asc' },
+                orderBy: { createdAt: 'desc' },
+                take: 50,
               },
             },
           }),

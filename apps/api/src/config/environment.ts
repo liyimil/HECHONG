@@ -10,6 +10,10 @@ const environmentSchema = z
     JWT_ACCESS_SECRET: z.string().min(32),
     JWT_REFRESH_SECRET: z.string().min(32),
     SMS_CODE_SECRET: z.string().min(32),
+    ALIYUN_SMS_ACCESS_KEY_ID: z.string().min(1).optional(),
+    ALIYUN_SMS_ACCESS_KEY_SECRET: z.string().min(1).optional(),
+    ALIYUN_SMS_SIGN_NAME: z.string().min(1).optional(),
+    ALIYUN_SMS_TEMPLATE_CODE: z.string().min(1).optional(),
     OAUTH_IDENTITY_SECRET: z.string().min(32).optional(),
     OAUTH_TOKEN_ENCRYPTION_KEY: z
       .string()
@@ -60,6 +64,20 @@ const environmentSchema = z
         code: 'custom',
         path: ['APPLE_SIGN_IN_CLIENT_ID'],
         message: 'all Sign in with Apple server credentials must be configured together',
+      });
+    }
+    const aliyunSms = [
+      environment.ALIYUN_SMS_ACCESS_KEY_ID,
+      environment.ALIYUN_SMS_ACCESS_KEY_SECRET,
+      environment.ALIYUN_SMS_SIGN_NAME,
+      environment.ALIYUN_SMS_TEMPLATE_CODE,
+    ];
+    if (aliyunSms.some(Boolean) && !aliyunSms.every(Boolean)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['ALIYUN_SMS_ACCESS_KEY_ID'],
+        message:
+          'all Aliyun SMS credentials (ACCESS_KEY_ID, ACCESS_KEY_SECRET, SIGN_NAME, TEMPLATE_CODE) must be configured together',
       });
     }
     if ((wechat.every(Boolean) || apple.every(Boolean)) && !environment.OAUTH_IDENTITY_SECRET) {

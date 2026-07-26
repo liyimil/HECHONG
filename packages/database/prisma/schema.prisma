@@ -436,7 +436,7 @@ model CareRecord {
   replacementRecord CareRecord[]       @relation("record_corrections")
   attachments       Attachment[]
 
-  @@index([taskId, validity])
+  @@index([taskId, validity, createdAt])
   @@index([actorUserId, performedAt])
   @@map("care_records")
 }
@@ -661,7 +661,7 @@ model AuditLog {
   household    Household? @relation(fields: [householdId], references: [id], onDelete: SetNull)
   actor        User?      @relation("audit_actor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
-  @@index([householdId, createdAt])
+  @@index([householdId, createdAt, id])
   @@index([resourceType, resourceId, createdAt])
   @@map("audit_logs")
 }

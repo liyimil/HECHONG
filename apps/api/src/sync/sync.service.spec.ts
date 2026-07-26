@@ -56,4 +56,40 @@ describe('SyncService', () => {
       new SyncService(prisma).changes(userId, householdId, { after: '1' }),
     ).rejects.toBeInstanceOf(GoneException);
   });
+
+  it('snapshot limits records per task to prevent unbounded loading', async () => {
+    const taskFindMany = jest.fn().mockResolvedValue([]);
+    const prisma = {
+      household: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: householdId,
+          name: 'Test',
+          version: 1,
+          changeSeq: 5n,
+          updatedAt: new Date(),
+        }),
+      },
+      membership: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'membership' }),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      pet: { findMany: jest.fn().mockResolvedValue([]) },
+      carePlan: { findMany: jest.fn().mockResolvedValue([]) },
+      careTask: { findMany: taskFindMany },
+      $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
+    } as unknown as PrismaService;
+
+    await new SyncService(prisma).snapshot(userId, householdId);
+
+    expect(taskFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          records: expect.objectContaining({
+            take: 50,
+            orderBy: { createdAt: 'desc' },
+          }),
+        }),
+      }),
+    );
+  });
 });

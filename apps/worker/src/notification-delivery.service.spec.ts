@@ -140,4 +140,120 @@ describe('NotificationDeliveryService', () => {
       expect.objectContaining({ where: expect.objectContaining({ id: { in: ids } }) }),
     );
   });
+
+  it('retries a failed push send by reverting to SCHEDULED when attempts < 5', async () => {
+    const send = jest.fn().mockRejectedValue(new Error('network timeout'));
+    const outerUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const transaction = {
+      notification: {
+        findUnique: jest.fn().mockResolvedValue({
+          ...notificationWith(CareTaskStatus.ACTIVE),
+          attempts: 2,
+          task: {
+            ...notificationWith(CareTaskStatus.ACTIVE).task,
+            taskType: CareTaskType.FEEDING,
+            riskLevel: TaskRiskLevel.MEDIUM,
+          },
+        }),
+        update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      membership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership' }) },
+      notificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const prisma = {
+      notification: {
+        findMany: jest.fn().mockResolvedValue([{ id: '11111111-1111-4111-8111-111111111111' }]),
+        updateMany: outerUpdateMany,
+      },
+      $transaction: jest.fn(async (callback: (value: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+      ),
+    } as unknown as PrismaService;
+
+    await expect(new NotificationDeliveryService(prisma, { send }).deliverDue()).resolves.toBe(0);
+
+    expect(outerUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: NotificationStatus.SCHEDULED,
+          lastErrorCode: 'PROVIDER_ERROR',
+          scheduledAt: expect.any(Date),
+        }),
+      }),
+    );
+  });
+
+  it('marks notification as FAILED after 5 attempts', async () => {
+    const send = jest.fn().mockRejectedValue(new Error('permanent failure'));
+    const outerUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const transaction = {
+      notification: {
+        findUnique: jest.fn().mockResolvedValue({
+          ...notificationWith(CareTaskStatus.ACTIVE),
+          attempts: 4,
+          task: {
+            ...notificationWith(CareTaskStatus.ACTIVE).task,
+            taskType: CareTaskType.FEEDING,
+            riskLevel: TaskRiskLevel.MEDIUM,
+          },
+        }),
+        update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      membership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership' }) },
+      notificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const prisma = {
+      notification: {
+        findMany: jest.fn().mockResolvedValue([{ id: '11111111-1111-4111-8111-111111111111' }]),
+        updateMany: outerUpdateMany,
+      },
+      $transaction: jest.fn(async (callback: (value: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+      ),
+    } as unknown as PrismaService;
+
+    await expect(new NotificationDeliveryService(prisma, { send }).deliverDue()).resolves.toBe(0);
+
+    expect(outerUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: NotificationStatus.FAILED,
+          lastErrorCode: 'PROVIDER_ERROR',
+        }),
+      }),
+    );
+    expect(outerUpdateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: NotificationStatus.SCHEDULED }),
+      }),
+    );
+  });
+
+  it('is idempotent when claim race loses (updateMany count !== 1)', async () => {
+    const send = jest.fn();
+    const transaction = {
+      notification: {
+        findUnique: jest.fn().mockResolvedValue(notificationWith(CareTaskStatus.ACTIVE)),
+        update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      membership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership' }) },
+      notificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const prisma = {
+      notification: {
+        findMany: jest.fn().mockResolvedValue([{ id: '11111111-1111-4111-8111-111111111111' }]),
+        updateMany: jest.fn(),
+      },
+      $transaction: jest.fn(async (callback: (value: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+      ),
+    } as unknown as PrismaService;
+
+    await expect(new NotificationDeliveryService(prisma, { send }).deliverDue()).resolves.toBe(0);
+
+    expect(send).not.toHaveBeenCalled();
+  });
 });

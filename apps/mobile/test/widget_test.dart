@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hepet/features/today/data/today_models.dart';
 import 'package:hepet/features/today/presentation/today_page.dart';
+import 'package:timezone/data/latest.dart' as tz;
 
 void main() {
+  setUpAll(tz.initializeTimeZones);
+
   TodayTask task({String status = 'ACTIVE', String riskLevel = 'MEDIUM'}) =>
       TodayTask(
         id: 'task-1',
@@ -13,14 +16,14 @@ void main() {
         riskLevel: riskLevel,
         status: status == 'COMPLETED' ? 'COMPLETED' : 'PENDING',
         displayStatus: status,
-        scheduledStartAt: DateTime(2026, 7, 18, 8),
-        scheduledEndAt: DateTime(2026, 7, 18, 9),
+        scheduledStartAt: DateTime.utc(2026, 7, 18),
+        scheduledEndAt: DateTime.utc(2026, 7, 18, 1),
         pet: const TaskPetSummary(id: 'pet-1', name: '团子'),
         latestRecord: status == 'COMPLETED'
             ? LatestRecordSummary(
                 id: 'record-1',
                 type: 'COMPLETION',
-                performedAt: DateTime(2026, 7, 18, 8, 3),
+                performedAt: DateTime.utc(2026, 7, 18, 0, 3),
                 actor: const PersonSummary(id: 'user-1', nickname: '妈妈'),
               )
             : null,
@@ -30,7 +33,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: TodayTaskCard(task: value, onPressed: () {}),
+          body: TodayTaskCard(
+            task: value,
+            timezone: 'Asia/Shanghai',
+            onPressed: () {},
+          ),
         ),
       ),
     );
@@ -56,6 +63,51 @@ void main() {
     expect(find.byIcon(Icons.medication), findsOneWidget);
   });
 
+  testWidgets('任务卡按家庭时区而不是设备时区显示计划时间', (tester) async {
+    await pumpCard(tester, task());
+    expect(find.textContaining('08:00–09:00'), findsOneWidget);
+  });
+
+  testWidgets('未完成任务可以从更多菜单跳过本次', (tester) async {
+    var skipped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TodayTaskCard(
+            task: task(),
+            timezone: 'Asia/Shanghai',
+            onPressed: () {},
+            onSkip: () => skipped = true,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('更多任务操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('跳过本次'));
+    await tester.pumpAndSettle();
+
+    expect(skipped, isTrue);
+  });
+
+  testWidgets('终态任务不再显示跳过入口', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TodayTaskCard(
+            task: task(status: 'COMPLETED'),
+            timezone: 'Asia/Shanghai',
+            onPressed: () {},
+            onSkip: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byTooltip('更多任务操作'), findsNothing);
+  });
+
   testWidgets('系统字体放大两倍时任务卡仍可读且不溢出', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -64,6 +116,7 @@ void main() {
           child: Scaffold(
             body: TodayTaskCard(
               task: task(status: 'COMPLETED'),
+              timezone: 'Asia/Shanghai',
               onPressed: () {},
             ),
           ),
