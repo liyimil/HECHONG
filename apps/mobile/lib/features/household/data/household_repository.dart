@@ -85,6 +85,55 @@ class NotificationPreference {
   final int version;
 }
 
+class CarePlanDetail {
+  const CarePlanDetail({
+    required this.id,
+    required this.petId,
+    required this.name,
+    required this.taskType,
+    required this.scheduleType,
+    required this.localTime,
+    required this.windowMinutes,
+    required this.upcomingReminderMinutes,
+    required this.overdueReminderMinutes,
+    required this.escalationReminderMinutes,
+    required this.paused,
+    required this.version,
+  });
+
+  factory CarePlanDetail.fromJson(Map<String, dynamic> json) {
+    final scheduleRule = json['scheduleRule']! as Map<String, dynamic>;
+    final reminderRule = json['reminderRule']! as Map<String, dynamic>;
+    return CarePlanDetail(
+      id: json['id']! as String,
+      petId: json['petId']! as String,
+      name: json['name']! as String,
+      taskType: json['taskType']! as String,
+      scheduleType: scheduleRule['type']! as String,
+      localTime: scheduleRule['localTime']! as String,
+      windowMinutes: scheduleRule['windowMinutes']! as int,
+      upcomingReminderMinutes: reminderRule['upcomingMinutes']! as int,
+      overdueReminderMinutes: reminderRule['overdueMinutes']! as int,
+      escalationReminderMinutes: reminderRule['escalationMinutes']! as int,
+      paused: json['pausedAt'] != null,
+      version: json['version']! as int,
+    );
+  }
+
+  final String id;
+  final String petId;
+  final String name;
+  final String taskType;
+  final String scheduleType;
+  final String localTime;
+  final int windowMinutes;
+  final int upcomingReminderMinutes;
+  final int overdueReminderMinutes;
+  final int escalationReminderMinutes;
+  final bool paused;
+  final int version;
+}
+
 class HouseholdRepository {
   HouseholdRepository(this._api);
   final ApiClient _api;
@@ -265,6 +314,50 @@ class HouseholdRepository {
     riskLevel: 'MEDIUM',
     localTime: localTime,
   );
+
+  Future<List<CarePlanDetail>> listPlans(String householdId) async {
+    try {
+      final response = await _api.dio.get<List<dynamic>>(
+        '/households/$householdId/care-plans',
+      );
+      return response.data!
+          .cast<Map<String, dynamic>>()
+          .map(CarePlanDetail.fromJson)
+          .toList();
+    } catch (error) {
+      throw _api.mapError(error);
+    }
+  }
+
+  Future<void> updatePlan(
+    String householdId,
+    CarePlanDetail plan, {
+    String? name,
+    String? localTime,
+    int? windowMinutes,
+    int? upcomingReminderMinutes,
+    int? overdueReminderMinutes,
+    int? escalationReminderMinutes,
+    bool? paused,
+  }) async {
+    try {
+      await _api.dio.patch<Map<String, dynamic>>(
+        '/households/$householdId/care-plans/${plan.id}',
+        data: {
+          'expectedVersion': plan.version,
+          'name': ?name,
+          'localTime': ?localTime,
+          'windowMinutes': ?windowMinutes,
+          'upcomingReminderMinutes': ?upcomingReminderMinutes,
+          'overdueReminderMinutes': ?overdueReminderMinutes,
+          'escalationReminderMinutes': ?escalationReminderMinutes,
+          'paused': ?paused,
+        },
+      );
+    } catch (error) {
+      throw _api.mapError(error);
+    }
+  }
 
   Future<String> createMedication({
     required String householdId,

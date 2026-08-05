@@ -20,6 +20,11 @@ class TodayPage extends ConsumerWidget {
         title: const Text('今日班表'),
         actions: [
           IconButton(
+            tooltip: '管理任务计划',
+            onPressed: () => context.push('/plans'),
+            icon: const Icon(Icons.event_note_outlined),
+          ),
+          IconButton(
             tooltip: '新建任务计划',
             onPressed: () => context.push('/plans/new'),
             icon: const Icon(Icons.add_task),

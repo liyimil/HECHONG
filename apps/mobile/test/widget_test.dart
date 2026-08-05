@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hepet/features/today/data/today_models.dart';
 import 'package:hepet/features/today/presentation/today_page.dart';
+import 'package:hepet/features/household/data/household_repository.dart';
+import 'package:hepet/features/plans/presentation/manage_plans_page.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 void main() {
@@ -124,6 +126,80 @@ void main() {
       ),
     );
     expect(find.textContaining('妈妈'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('已暂停计划显示状态并提供恢复入口', (tester) async {
+    var resumed = false;
+    const plan = CarePlanDetail(
+      id: 'plan-1',
+      petId: 'pet-1',
+      name: '早餐',
+      taskType: 'FEEDING',
+      scheduleType: 'DAILY_FIXED',
+      localTime: '08:00',
+      windowMinutes: 60,
+      upcomingReminderMinutes: 5,
+      overdueReminderMinutes: 15,
+      escalationReminderMinutes: 30,
+      paused: true,
+      version: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CarePlanCard(
+            plan: plan,
+            petName: '团子',
+            onEdit: () {},
+            onTogglePaused: () => resumed = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('已暂停'), findsOneWidget);
+    expect(find.textContaining('团子 · 每天 · 08:00'), findsOneWidget);
+    await tester.tap(find.byTooltip('恢复计划'));
+    expect(resumed, isTrue);
+  });
+
+  testWidgets('窄屏大字体下计划卡不溢出', (tester) async {
+    tester.view.physicalSize = const Size(640, 1200);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const plan = CarePlanDetail(
+      id: 'plan-1',
+      petId: 'pet-1',
+      name: '每天早上的营养早餐计划',
+      taskType: 'FEEDING',
+      scheduleType: 'DAILY_FIXED',
+      localTime: '08:00',
+      windowMinutes: 60,
+      upcomingReminderMinutes: 5,
+      overdueReminderMinutes: 15,
+      escalationReminderMinutes: 30,
+      paused: true,
+      version: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            body: CarePlanCard(
+              plan: plan,
+              petName: '团子',
+              onEdit: () {},
+              onTogglePaused: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('营养早餐'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

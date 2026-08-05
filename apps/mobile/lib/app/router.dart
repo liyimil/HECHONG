@@ -9,6 +9,7 @@ import '../features/legal/presentation/legal_document_page.dart';
 import '../features/notifications/presentation/notification_action_page.dart';
 import '../features/pets/presentation/pets_page.dart';
 import '../features/plans/presentation/create_plan_page.dart';
+import '../features/plans/presentation/manage_plans_page.dart';
 import '../features/purchases/presentation/premium_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/settings/presentation/notification_settings_page.dart';
@@ -63,6 +64,10 @@ final routerProvider = Provider<GoRouter>(
       GoRoute(
         path: '/plans/new',
         builder: (context, state) => const CreatePlanPage(),
+      ),
+      GoRoute(
+        path: '/plans',
+        builder: (context, state) => const ManagePlansPage(),
       ),
       GoRoute(
         path: '/premium',

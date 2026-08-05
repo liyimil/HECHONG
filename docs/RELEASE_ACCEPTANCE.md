@@ -1,6 +1,6 @@
 # MVP发布验收记录
 
-更新时间：2026-07-26。状态分为“自动化通过”“源码就绪待外部验收”“未验收”，禁止把模拟结果写成真机通过。
+更新时间：2026-08-05。状态分为“自动化通过”“源码就绪待外部验收”“未验收”，禁止把模拟结果写成真机通过。
 
 ## 当前自动化证据
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Node格式、类型、单测、构建 | 独立PostgreSQL 17数据库执行`RUN_DATABASE_INTEGRATION=1 npm run check`；API 35个suite/87项、Worker 7个suite/20项 | 自动化通过 |
 | API纵向HTTP闭环 | 真实NestJS AppModule、Guard、Prisma和PostgreSQL完成两账号短信登录、家庭/宠物/计划、今日、幂等完成、时间线、邀请加入和游标增量同步；仅替换外部短信发送Provider | 本机自动化通过；移动真机到staging的端到端仍待验收 |
-| Flutter静态检查、组件与Android集成测试 | `flutter analyze`零问题；14项单元/Widget测试；Android 15 AOSP ATD上2项`integration_test`；Android 16/API 36模拟器安装启动并验证家庭时区、任务跳过以及API断开/恢复无未处理Socket异常 | 本机与Hosted CI自动化通过；厂商真机待验收 |
+| Flutter静态检查、组件与Android集成测试 | `flutter analyze`零问题；18项单元/Widget测试，含计划响应解析、更新版本保护、暂停/恢复入口和窄屏2倍字体无溢出；Android 15 AOSP ATD上2项`integration_test`；Android 16/API 36模拟器安装启动并验证家庭时区、任务跳过以及API断开/恢复无未处理Socket异常 | 本机与Hosted CI自动化通过；厂商真机待验收 |
 | PostgreSQL空库迁移 | PostgreSQL 17隔离空库执行3个迁移；迁移后数据库与当前Prisma Schema差异为零 | 本机自动化通过 |
 | 高风险数据库并发 | PostgreSQL 17.10执行50个不同请求；1个成功、49个均为409/`TASK_ALREADY_COMPLETED`，仅1条有效完成记录 | 本机自动化通过 |
 | 请求幂等数据库并发 | PostgreSQL 17.10并发提交100次完全相同的`requestId`和请求体；100个响应结构相同，幂等行、有效记录、ChangeEvent、Outbox和AuditLog均各1条 | 本机自动化通过 |
@@ -20,7 +20,7 @@
 | 完成后停止通知 | 任务事务取消+Worker发送前重检测试 | 自动化通过 |
 | 高风险能力回滚 | `EXTRA_EXECUTION` 环境/家庭/用户三层开关、内部密钥、审计及服务测试 | 自动化通过 |
 | 隐私撤回 | 服务端撤回留痕、清除推送标识；客户端停止SDK并清除会话 | 自动化通过 |
-| 计划提醒与责任分配 | 日/周/月/单次、结束日期、四种负责人模式、计划级5/15/30分钟可配置提醒 | 自动化通过 |
+| 计划提醒与责任分配 | 日/周/月/单次、结束日期、四种负责人模式、计划级提醒；Flutter可列出现有计划，修改名称/时间/窗口/提醒并暂停或恢复 | 自动化通过 |
 
 ## 必须由外部环境完成
 

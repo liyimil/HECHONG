@@ -1,6 +1,6 @@
 # 和宠 MVP——AI 完整交接文档
 
-更新时间：2026-07-26
+更新时间：2026-08-05
 
 仓库：`C:\Users\asus\Desktop\github\和宠`
 
@@ -149,7 +149,7 @@ JPush / APNs / Android厂商通道
 
 - CarePlan/CareTask/CareRecord、风险等级、负责人模式和时区模型。
 - 日固定、时间窗口、周、月、单次、结束日期；未来14天生成。
-- 月底、闰年、幂等生成，修改/暂停/恢复只重建未来未触碰任务。
+- 月底、闰年、幂等生成，修改/暂停/恢复只重建未来未触碰任务；Flutter计划管理页已消费列表与更新端点。
 - 完成、跳过、撤销、纠正和额外执行；版本、审计、ChangeEvent和Outbox同事务。
 - 服务端幂等键`(user_id, request_id)`和任务实例唯一约束。
 - 高风险任务条件更新和数据库部分唯一索引；没有通用`force=true`绕过口。
@@ -160,7 +160,7 @@ JPush / APNs / Android厂商通道
 - 今日聚合、宠物筛选、进度、紧急任务、最近动态、任务责任与状态图文。
 - 一键乐观完成、5秒撤销、执行人/时间、风险分级重复提示。
 - 时间线稳定游标和30天/永久历史权益显示。
-- 计划配置UI支持模板、日/周/月/单次、时间窗口、负责人和提醒偏移。
+- 计划配置UI支持模板、日/周/月/单次、时间窗口、负责人和提醒偏移；今日页可进入管理页编辑并暂停/恢复现有计划。
 - Drift缓存最近7天、持久离线队列、加载/错误/空状态。
 - 系统深色/高对比主题、44pt点击区、Semantics和大字体测试。
 - 真机100ms反馈、双端读屏和对比度仍需人工设备验收。
@@ -253,8 +253,8 @@ JPush / APNs / Android厂商通道
 | 项目 | 值 |
 | --- | --- |
 | 路径 | `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`（已被Git忽略） |
-| 大小 | 199,216,726 bytes（2026-07-26主工作树冷构建） |
-| SHA-256 | `920E8A8FB3E83B488E177EC6481EE9C0B477343ECFF396BD90BA7E856A37482D` |
+| 大小 | 199,246,268 bytes（2026-08-05计划管理变更后Debug构建） |
+| SHA-256 | `639083BF8443BA8D8A34D627BC47B44976EC13D2245E07BBF5567BA8CE53795D` |
 | 包名 | `com.hepet.hepet` |
 | 版本 | `1.0.0` / versionCode 1 |
 | SDK | min 24，compile/target 36 |
@@ -273,7 +273,7 @@ JPush / APNs / Android厂商通道
 
 ## 5. 当前自动化证据
 
-最后一次本机验证（2026-07-26）：
+最后一次本机验证（Node全量2026-07-26；Flutter与Android构建2026-08-05）：
 
 | 检查 | 结果 |
 | --- | --- |
@@ -282,7 +282,7 @@ JPush / APNs / Android厂商通道
 | Worker Jest | 7个suite / 20项测试通过；含通知投递重试/幂等、删除处理器账号/家庭/阻塞/幂等、对象清理S3删除/容错/未配置/幂等、数据保留边界测试 |
 | Node格式/lint/typecheck/build | 全部通过 |
 | Flutter analyze | 0问题（此前使用固定Flutter 3.44.6执行） |
-| Flutter test | 14项通过，覆盖家庭时区、跳过入口/终态保护及WebSocket关闭回归 |
+| Flutter test | 18项通过，覆盖家庭时区、跳过入口/终态保护、WebSocket关闭、计划响应解析/版本保护、暂停/恢复入口和窄屏2倍字体布局 |
 | Android `integration_test` | Android 15 AOSP ATD上2项通过 |
 | PostgreSQL迁移 | 17.10空库执行3个迁移；32张public表；Schema最新；含复合索引优化 |
 | PostgreSQL测试清理 | users/households/tasks/records/idempotency/outbox/challenges均恢复为0 |
@@ -300,6 +300,7 @@ JPush / APNs / Android厂商通道
 - [Hosted Node/Android/iOS CI](./evidence/2026-07-22-hosted-ci.md)
 - [集成测试增强 & SMS适配器](./evidence/2026-07-22-integration-enhancement.md)
 - [Android家庭时区修复与主工作树质量门禁](./evidence/2026-07-26-android-timezone-and-quality-gates.md)
+- [移动端计划管理与Android构建](./evidence/2026-08-05-mobile-plan-management.md)
 
 尚无以下证据：PR Required Check、iOS正式签名/真机/TestFlight、真实JPush/APNs、厂商真机、StoreKit沙盒、staging性能、云PITR和真实封测。macOS Hosted Runner上的iOS无签名Debug构建已有成功证据。
 

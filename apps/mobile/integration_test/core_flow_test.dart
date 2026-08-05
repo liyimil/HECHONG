@@ -13,9 +13,11 @@ import 'package:hepet/core/providers.dart';
 import 'package:hepet/core/sync/sync_coordinator.dart';
 import 'package:hepet/core/sync/sync_lifecycle.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:timezone/data/latest.dart' as tz;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(tz.initializeTimeZones);
 
   testWidgets('创建家庭宠物和首计划后可在今日页完成任务并发起邀请', (tester) async {
     final harness = await _Harness.start(tester);
