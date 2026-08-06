@@ -3,7 +3,7 @@
 ## 结论
 
 - Draft PR [#1](https://github.com/liyimil/HECHONG/pull/1)已触发真实`pull_request`流水线。
-- 提交`be9e57b84727097e34791c3407923381a36c291d`的运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)三项全部成功。
+- 2026-08-06再次验证提交`4f1798492aae48783f2e03bc703d1a323eae2734`的运行[#31060694287](https://github.com/liyimil/HECHONG/actions/runs/31060694287)，三项全部成功。
 - `main`已启用严格Required Checks：`node`、`flutter-android`、`flutter-ios`。
 - 管理员同样受分支保护约束；强推和分支删除均禁用。
 
@@ -11,9 +11,9 @@
 
 | Job | 结果 | 耗时 | 覆盖 |
 | --- | --- | --- | --- |
-| `node` | success | 1分34秒 | PostgreSQL/Redis、迁移、真实数据库集成、`npm run check`、OpenAPI差异 |
-| `flutter-android` | success | 8分43秒 | 格式、分析、18项测试、API 35 Android集成测试、Debug APK、包名/target SDK/权限检查 |
-| `flutter-ios` | success | 6分41秒 | 分析、18项测试、macOS无签名Debug构建 |
+| `node` | success | 1分40秒 | PostgreSQL/Redis、迁移、真实数据库集成、`npm run check`、OpenAPI差异 |
+| `flutter-android` | success | 8分19秒 | 格式、分析、18项测试、API 35 Android集成测试、Debug APK、包名/target SDK/权限检查 |
+| `flutter-ios` | success | 3分58秒 | 分析、18项测试、macOS无签名Debug构建 |
 
 此前运行[#30194420355](https://github.com/liyimil/HECHONG/actions/runs/30194420355)的Android集成测试因测试入口未初始化timezone数据库失败。`integration_test/core_flow_test.dart`增加`setUpAll(tz.initializeTimeZones)`后，本机API 36 AVD两项通过，并在本次Hosted API 35 AVD中再次通过。
 

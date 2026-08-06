@@ -18,8 +18,8 @@
 | G0-03 | 自动通过 | API与Worker已连接真实PostgreSQL 17和隔离Redis逻辑库启动；API健康检查为`ok`，受保护接口无令牌返回401，BullMQ队列、通知调度和投递消费者均就绪。 |
 | G0-04 | 自动通过 | Docker Desktop中的PostgreSQL 17与Redis 8 Compose组合可重复启动并通过健康检查；README和Compose定义存在。 |
 | G0-05 | 自动通过 | PostgreSQL 17隔离空库成功执行全部3个Prisma迁移，迁移后数据库与当前Prisma Schema差异为零。 |
-| G0-06 | 自动通过 | `/v1`、稳定错误体、Swagger生成器及 `docs/openapi.json` 已生成。 |
-| G0-07 | 自动通过 / 分支保护已启用 | PR [#1](https://github.com/liyimil/HECHONG/pull/1)的`pull_request`运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)中Node、Android和iOS三项全绿；`main`启用严格Required Checks（`node`、`flutter-android`、`flutter-ios`）、管理员保护并禁止强推/删除。 |
+| G0-06 | 自动通过 | `/v1`、稳定错误体、Swagger生成器及`docs/openapi.json`已生成；41个DTO schema均包含字段、必填项和可推断的校验约束，生成器会拒绝空DTO。 |
+| G0-07 | 自动通过 / 分支保护已启用 | PR [#1](https://github.com/liyimil/HECHONG/pull/1)在提交`4f17984`上的`pull_request`运行[#31060694287](https://github.com/liyimil/HECHONG/actions/runs/31060694287)中Node、Android和iOS三项全绿；`main`启用严格Required Checks（`node`、`flutter-android`、`flutter-ios`）、管理员保护并禁止强推/删除。 |
 | G0-08 | 自动通过 | `.env.example`、Zod快速失败、Secret注入约束及无真实密钥检查。 |
 | G0-09 | 自动通过 | 请求ID、结构化日志白名单、敏感字段不记录及授权边界测试。 |
 | G0-10 | 自动通过 | `EXTRA_EXECUTION`支持环境全局、家庭、用户覆盖，内部密钥、审计和回滚手册齐全。 |

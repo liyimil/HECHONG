@@ -33,7 +33,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "summary": "Return login providers configured for this deployment",
@@ -73,7 +80,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "summary": "Validate a WeChat code on the server and create a device session",
@@ -98,7 +112,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "summary": "Validate Apple code, signed identity token and nonce on the server",
@@ -232,7 +253,14 @@
         },
         "responses": {
           "202": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "summary": "Request a one-time SMS verification code",
@@ -257,7 +285,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "summary": "Verify an SMS code and create a device session",
@@ -282,7 +317,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "summary": "Rotate a refresh token and issue a new access token",
@@ -413,7 +455,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -573,7 +622,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -740,6 +796,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -791,7 +863,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -838,7 +917,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -885,7 +971,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -932,7 +1025,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1050,7 +1150,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1097,7 +1204,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1136,7 +1250,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1183,7 +1304,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1200,7 +1328,27 @@
     "/v1/invitations/preview": {
       "get": {
         "operationId": "InvitationsController_preview",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "token",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 20,
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{6}$",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -1228,7 +1376,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1304,7 +1459,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1351,7 +1513,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1375,6 +1544,24 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "number"
             }
           }
         ],
@@ -1475,7 +1662,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1514,7 +1708,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1544,7 +1745,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1574,7 +1782,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1633,7 +1848,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1670,7 +1892,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1707,7 +1939,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1754,7 +1993,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1783,7 +2029,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1813,7 +2066,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1843,7 +2103,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1911,7 +2178,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2109,6 +2383,32 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "timezone",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^[A-Za-z_]+(?:\\/[A-Za-z0-9_+-]+)+$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "petId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2137,6 +2437,29 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
             }
           }
         ],
@@ -2169,157 +2492,1307 @@
     "schemas": {
       "WechatOAuthDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "consentVersion": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ]
+          },
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "code",
+          "consentVersion",
+          "platform"
+        ]
       },
       "AppleOAuthDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "identityToken": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 16384
+          },
+          "authorizationCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nonce": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 128
+          },
+          "consentVersion": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ]
+          },
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "identityToken",
+          "authorizationCode",
+          "challengeId",
+          "nonce",
+          "consentVersion",
+          "platform"
+        ]
       },
       "BindWechatDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "code"
+        ]
       },
       "BindAppleDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "identityToken": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 16384
+          },
+          "authorizationCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nonce": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "identityToken",
+          "authorizationCode",
+          "challengeId",
+          "nonce"
+        ]
       },
       "RequestSmsCodeDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "phone": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 32
+          },
+          "consentVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "phone",
+          "consentVersion"
+        ]
       },
       "VerifySmsCodeDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 32
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ]
+          },
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "challengeId",
+          "phone",
+          "code",
+          "platform"
+        ]
       },
       "RefreshSessionDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "refreshToken": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "deviceId",
+          "refreshToken"
+        ]
       },
       "CreateHouseholdDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          }
+        },
+        "required": [
+          "name"
+        ]
       },
       "DeleteHouseholdDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "confirmationName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "exportAcknowledged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion",
+          "confirmationName",
+          "exportAcknowledged"
+        ]
       },
       "CreatePetDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "species": {
+            "type": "string",
+            "enum": [
+              "CAT",
+              "DOG"
+            ]
+          },
+          "birthDate": {
+            "type": "string"
+          },
+          "weightGrams": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 200000
+          }
+        },
+        "required": [
+          "name",
+          "species"
+        ]
       },
       "UpdatePetDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "species": {
+            "type": "string",
+            "enum": [
+              "CAT",
+              "DOG"
+            ]
+          },
+          "birthDate": {
+            "type": "string"
+          },
+          "weightGrams": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 200000
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
       },
       "DeletePetDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "confirmationName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion",
+          "confirmationName"
+        ]
       },
       "CreateCarePlanDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "petId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "medicationVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assigneeUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignmentMode": {
+            "type": "string",
+            "enum": [
+              "EVERYONE",
+              "SINGLE",
+              "ANY_OF",
+              "PRIMARY_BACKUP"
+            ]
+          },
+          "assigneeUserIds": {
+            "uniqueItems": true,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "taskType": {
+            "type": "string",
+            "enum": [
+              "FEEDING",
+              "WATER",
+              "WALK",
+              "MEDICATION",
+              "LITTER",
+              "BATH",
+              "DEWORMING",
+              "VACCINATION",
+              "CUSTOM"
+            ]
+          },
+          "riskLevel": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ]
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "scheduleType": {
+            "type": "string",
+            "enum": [
+              "DAILY_FIXED",
+              "WEEKLY",
+              "MONTHLY",
+              "ONCE"
+            ]
+          },
+          "localTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "windowMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 720
+          },
+          "upcomingReminderMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 720
+          },
+          "overdueReminderMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "escalationReminderMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "weekdays": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 7,
+              "minimum": 1
+            }
+          },
+          "dayOfMonth": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "petId",
+          "name",
+          "taskType",
+          "riskLevel",
+          "timezone",
+          "localTime",
+          "windowMinutes",
+          "startDate"
+        ]
       },
       "UpdateCarePlanDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "medicationVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "assigneeUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignmentMode": {
+            "type": "string",
+            "enum": [
+              "EVERYONE",
+              "SINGLE",
+              "ANY_OF",
+              "PRIMARY_BACKUP"
+            ]
+          },
+          "assigneeUserIds": {
+            "uniqueItems": true,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "localTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "windowMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 720
+          },
+          "upcomingReminderMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 720
+          },
+          "overdueReminderMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "escalationReminderMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
       },
       "CompleteCareTaskDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "performedAt": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "APP",
+              "NOTIFICATION",
+              "OFFLINE"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion",
+          "source"
+        ]
       },
       "SkipCareTaskDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "NOT_NEEDED",
+              "PET_UNAVAILABLE",
+              "VET_INSTRUCTION",
+              "OTHER"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "APP",
+              "NOTIFICATION",
+              "OFFLINE"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion",
+          "reasonCode",
+          "source"
+        ]
       },
       "UpdateCareTaskDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "assigneeUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scheduledStartAt": {
+            "type": "string"
+          },
+          "scheduledEndAt": {
+            "type": "string"
+          },
+          "cancel": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion"
+        ]
       },
       "CreateExtraExecutionDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "ACTUALLY_REPEATED",
+              "VET_INSTRUCTION",
+              "OFFLINE_CONFLICT_CONFIRMED",
+              "OTHER"
+            ]
+          },
+          "performedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion",
+          "confirmed",
+          "reasonCode"
+        ]
       },
       "SetFeatureFlagDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "GLOBAL",
+              "HOUSEHOLD",
+              "USER"
+            ]
+          },
+          "scopeId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "requestId",
+          "enabled",
+          "scope"
+        ]
       },
       "RevokeCareRecordDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedTaskVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "WRONG_TASK",
+              "WRONG_TIME",
+              "NOT_PERFORMED",
+              "DUPLICATE_ENTRY",
+              "OTHER"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedTaskVersion",
+          "reasonCode"
+        ]
       },
       "CorrectCareRecordDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedTaskVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "performedAt": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "WRONG_TIME",
+              "WRONG_ACTOR",
+              "DATA_ENTRY_ERROR",
+              "OTHER"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "APP",
+              "OFFLINE"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedTaskVersion",
+          "performedAt",
+          "reasonCode",
+          "source"
+        ]
       },
       "CreateInvitationDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "MEMBER",
+              "READ_ONLY"
+            ]
+          },
+          "expiresInHours": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 168
+          },
+          "maxUses": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "requestId",
+          "role"
+        ]
       },
       "RevokeInvitationDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "requestId"
+        ]
       },
       "AcceptInvitationDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 100
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$"
+          }
+        },
+        "required": [
+          "requestId"
+        ]
       },
       "UpdateMemberRoleDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "MEMBER",
+              "READ_ONLY"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion",
+          "role"
+        ]
       },
       "RevokeMemberDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion"
+        ]
       },
       "SetNotificationPreferenceDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "petId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskType": {
+            "type": "string",
+            "enum": [
+              "FEEDING",
+              "WATER",
+              "WALK",
+              "MEDICATION",
+              "LITTER",
+              "BATH",
+              "DEWORMING",
+              "VACCINATION",
+              "CUSTOM"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "requestId",
+          "enabled"
+        ]
       },
       "SnoozeNotificationDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minutes": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 120
+          }
+        },
+        "required": [
+          "requestId",
+          "minutes"
+        ]
       },
       "RegisterPushDeviceDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "JPUSH"
+            ]
+          },
+          "registrationId": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "requestId",
+          "platform",
+          "provider",
+          "registrationId"
+        ]
       },
       "UnregisterPushDeviceDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "requestId"
+        ]
       },
       "RevokeDeviceDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "requestId"
+        ]
       },
       "CreateMedicationDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "petId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "doseValue": {
+            "type": "string",
+            "pattern": "^\\d{1,8}(\\.\\d{1,4})?$"
+          },
+          "doseUnit": {
+            "type": "string",
+            "enum": [
+              "MG",
+              "ML",
+              "TABLET",
+              "CAPSULE",
+              "DROP",
+              "CUSTOM"
+            ]
+          },
+          "administrationRoute": {
+            "type": "string",
+            "enum": [
+              "ORAL",
+              "TOPICAL",
+              "INJECTION",
+              "OTHER"
+            ]
+          },
+          "effectiveFrom": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "petId",
+          "name",
+          "doseValue",
+          "doseUnit",
+          "administrationRoute"
+        ]
       },
       "CreateMedicationVersionDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "doseValue": {
+            "type": "string",
+            "pattern": "^\\d{1,8}(\\.\\d{1,4})?$"
+          },
+          "doseUnit": {
+            "type": "string",
+            "enum": [
+              "MG",
+              "ML",
+              "TABLET",
+              "CAPSULE",
+              "DROP",
+              "CUSTOM"
+            ]
+          },
+          "administrationRoute": {
+            "type": "string",
+            "enum": [
+              "ORAL",
+              "TOPICAL",
+              "INJECTION",
+              "OTHER"
+            ]
+          },
+          "effectiveFrom": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedVersion",
+          "doseValue",
+          "doseUnit",
+          "administrationRoute"
+        ]
       },
       "RequestAccountDeletionDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmationText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "confirmationText"
+        ]
       },
       "WithdrawPrivacyConsentDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "requestId"
+        ]
       },
       "VerifyApplePurchaseDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "signedTransaction": {
+            "type": "string",
+            "minLength": 100,
+            "maxLength": 50000
+          }
+        },
+        "required": [
+          "requestId",
+          "signedTransaction"
+        ]
+      },
+      "AnalyticsPropertiesDto": {
+        "type": "object",
+        "properties": {
+          "taskType": {
+            "type": "string",
+            "enum": [
+              "FEEDING",
+              "WATER",
+              "WALK",
+              "MEDICATION",
+              "LITTER",
+              "BATH",
+              "DEWORMING",
+              "VACCINATION",
+              "CUSTOM"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "APP",
+              "NOTIFICATION",
+              "OFFLINE"
+            ]
+          },
+          "permissionResult": {
+            "type": "string",
+            "enum": [
+              "GRANTED",
+              "DENIED",
+              "LIMITED"
+            ]
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "FREE",
+              "FAMILY"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "CANCELED",
+              "FAILED",
+              "BLOCKED"
+            ]
+          }
+        }
       },
       "CreateAnalyticsEventDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "properties": {
+            "$ref": "#/components/schemas/AnalyticsPropertiesDto"
+          },
+          "eventName": {
+            "type": "string",
+            "enum": [
+              "HOUSEHOLD_CREATED",
+              "PET_CREATED",
+              "PET_DELETED",
+              "CARE_PLAN_CREATED",
+              "CARE_TASK_COMPLETED",
+              "CARE_TASK_SKIPPED",
+              "ACCOUNT_DELETION_REQUESTED",
+              "REGISTRATION_COMPLETED",
+              "NOTIFICATION_PERMISSION_RESULT",
+              "INVITATION_STARTED",
+              "INVITATION_ACCEPTED",
+              "NOTIFICATION_ACTION_COMPLETED",
+              "DUPLICATE_ACTION_BLOCKED",
+              "CARE_TASK_OVERDUE",
+              "SITTER_GRANT_CREATED",
+              "SUMMARY_GENERATED",
+              "PAYWALL_OPENED",
+              "PURCHASE_COMPLETED",
+              "PURCHASE_CANCELED"
+            ]
+          },
+          "householdId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ]
+          },
+          "appVersion": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$"
+          },
+          "occurredAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventName",
+          "platform",
+          "appVersion",
+          "occurredAt"
+        ]
       },
       "CreateClientErrorDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "errorCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+          },
+          "screen": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ]
+          },
+          "appVersion": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$"
+          },
+          "occurredAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "errorCode",
+          "screen",
+          "platform",
+          "appVersion",
+          "occurredAt"
+        ]
       },
       "CreateUploadIntentDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "petId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "careRecordId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "application/pdf"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "requestId",
+          "mediaType",
+          "sizeBytes",
+          "sha256"
+        ]
+      },
+      "Object": {
         "type": "object",
         "properties": {}
       }

@@ -130,7 +130,7 @@ JPush / APNs / Android厂商通道
   - `144f2d6 docs: update handoff after baseline commit`
   - `c4d450b ci: build database package before integration tests`
   - `3c248eb ci: build all internal API packages`
-- Git远端已配置并推送；PR [#1](https://github.com/liyimil/HECHONG/pull/1)的`pull_request`运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)中Node、Android和iOS三项全绿。
+- Git远端已配置并推送；PR [#1](https://github.com/liyimil/HECHONG/pull/1)在提交`4f17984`上的`pull_request`运行[#31060694287](https://github.com/liyimil/HECHONG/actions/runs/31060694287)中Node、Android和iOS三项全绿。
 - `main`已启用严格Required Checks：`node`、`flutter-android`、`flutter-ios`；管理员同样受保护，强推和分支删除已禁用。
 
 ### 3.2 G1 账号、家庭、宠物
@@ -302,6 +302,7 @@ JPush / APNs / Android厂商通道
 - [Android家庭时区修复与主工作树质量门禁](./evidence/2026-07-26-android-timezone-and-quality-gates.md)
 - [移动端计划管理与Android构建](./evidence/2026-08-05-mobile-plan-management.md)
 - [PR CI与main分支保护](./evidence/2026-08-05-pr-ci-and-branch-protection.md)
+- [OpenAPI请求契约与移动端消费复审](./evidence/2026-08-06-openapi-request-contracts.md)
 
 尚无以下证据：iOS正式签名/真机/TestFlight、真实JPush/APNs、厂商真机、StoreKit沙盒、staging性能、云PITR和真实封测。macOS Hosted Runner上的iOS无签名Debug构建已有成功证据。
 
@@ -591,7 +592,7 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 1. 已配置并推送产品仓库`liyimil/HECHONG`。
 2. 已修复干净Runner缺少内部Domain/Database构建产物的问题。
 3. 已取得Node、Android和macOS iOS三项Hosted Push绿灯，证据为CI #29883750457。
-4. PR #1的`pull_request`运行#31003760768三项全绿；`main`严格Required Checks与管理员保护已启用。阶段A完成。
+4. PR #1在提交`4f17984`上的`pull_request`运行#31060694287三项全绿；`main`严格Required Checks与管理员保护已启用。阶段A完成。
 
 ### 阶段B：staging
 
@@ -611,7 +612,7 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 阶段C已完成的本地工作：
 - 阿里云短信适配器骨架 + 环境变量 + 工厂升级 + 单测
 - 集成测试增强：新增skip/revoke/correct/CSV导出/成员移除场景（79 tests pass）
-- OpenAPI vs Flutter契约审核：发现13个Flutter未消费的API端点、5个潜在字段级不匹配
+- OpenAPI请求契约已补齐：41个DTO schema均有字段，生成器会拒绝空DTO；复审65个操作后，Flutter消费52个，剩余13个中2个为健康/内部端点、11个为客户端候选缺口
 - 数据残留检查：确认清理逻辑完备，无遗漏
 - OpenAPI spec重新生成校验：与源码一致，无差异
 - Prisma查询审计：无N+1问题；新增2个复合索引（`care_records(taskId, validity, createdAt)` 和 `audit_logs(householdId, createdAt, id)`）覆盖today端点和时间线分页的热路径

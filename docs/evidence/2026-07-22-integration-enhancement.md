@@ -62,7 +62,7 @@ npm run check: format + lint + typecheck + build 全绿
 
 审核发现：
 
-- **13 个 API 端点** Flutter 客户端尚未消费（care-plan update/pause/resume、medication listing、medication version creation、invitation revocation、care-record correction、task skip、client-error telemetry、attachment upload/download flow 等）
+- 当时有**13个API端点**未被Flutter消费；计划列表/更新和任务跳过后来已补齐。2026-08-06按当前65个操作复审后仍有13个，但组成已变化：2个为健康/内部端点，11个为客户端候选缺口，详见[OpenAPI请求契约与移动端消费复审](./2026-08-06-openapi-request-contracts.md)。
 - **5 个潜在字段级运行时不匹配** 风险点
 
 详细清单已在 session 中记录，待 Flutter 开发阶段逐项补齐。

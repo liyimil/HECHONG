@@ -10,6 +10,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { AnalyticsEventName, CareTaskType } from '@hepet/database';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class AnalyticsPropertiesDto {
   @IsOptional()
@@ -54,5 +55,6 @@ export class CreateAnalyticsEventDto {
   @IsOptional()
   @ValidateNested()
   @Type(() => AnalyticsPropertiesDto)
+  @ApiPropertyOptional({ type: () => AnalyticsPropertiesDto })
   properties?: AnalyticsPropertiesDto;
 }

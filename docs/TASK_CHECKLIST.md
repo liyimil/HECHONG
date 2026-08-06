@@ -28,8 +28,8 @@
 | G0-03 | NestJS API与Worker | ✅ | 两进程连接真实PostgreSQL和隔离Redis启动，健康与优雅关闭路径存在 |
 | G0-04 | Docker Compose本地依赖 | ✅ | Docker Desktop 4.83 + Docker Compose v5.3.1；`docker compose -p hepet up -d` 启动 PostgreSQL 17-alpine 和 Redis 8-alpine 容器，健康检查通过，down/up 可重复 |
 | G0-05 | Prisma迁移 | ✅ | PostgreSQL 17空库3个迁移成功；迁移后数据库与当前Prisma Schema差异为零；含复合索引优化迁移 |
-| G0-06 | OpenAPI基线 | ✅ | `/v1`、统一错误体、`docs/openapi.json`、生成与CI差异检查 |
-| G0-07 | CI | ✅ | PR [#1](https://github.com/liyimil/HECHONG/pull/1)的`pull_request`运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)中Node/PG/Redis、Android集成/APK和macOS iOS无签名构建全绿；`main`严格要求`node`、`flutter-android`、`flutter-ios`且管理员同样受保护 |
+| G0-06 | OpenAPI基线 | ✅ | `/v1`、统一错误体、`docs/openapi.json`、生成与CI差异检查；41个DTO schema非空并包含可推断校验约束，生成器拒绝空DTO |
+| G0-07 | CI | ✅ | PR [#1](https://github.com/liyimil/HECHONG/pull/1)在提交`4f17984`上的`pull_request`运行[#31060694287](https://github.com/liyimil/HECHONG/actions/runs/31060694287)中Node/PG/Redis、Android集成/APK和macOS iOS无签名构建全绿；`main`严格要求`node`、`flutter-android`、`flutter-ios`且管理员同样受保护 |
 | G0-08 | 配置与密钥 | ✅ | `.env.example`、Zod校验、Git忽略和密钥快速失败；生产密钥另见配置清单 |
 | G0-09 | 请求追踪/日志脱敏 | ✅ | 请求ID、日志白名单、敏感字段测试 |
 | G0-10 | 功能开关 | ✅ | `EXTRA_EXECUTION`环境/家庭/用户作用域、内部接口和审计 |
@@ -465,7 +465,7 @@ Zod 配置使用 `superRefine` 校验四项必须同时配置。production 下�
 - ~~增强真实PostgreSQL的API纵向测试覆盖跳过、撤销、纠正、成员移除和导出~~ ✅ 已完成（当前全量87 tests pass）
 - ~~在本机隔离环境执行短时k6，作为预检但不替代staging~~ ✅ 已完成（30s/300请求/P95=14.37ms/失败率0%）
 - ~~验证Docker Compose可重复启动（前提是安全可用的Docker运行时）~~ ✅ 已完成（Docker Desktop 4.83，PG 17-alpine + Redis 8-alpine健康通过）
-- ~~审核OpenAPI与Flutter请求/响应契约~~ ✅ 已完成（发现13个未消费端点、5个字段级关注点）
+- ~~审核OpenAPI与Flutter请求/响应契约~~ ✅ 已复审（65个操作中Flutter消费52个；剩余13个含2个非移动端和11个客户端候选缺口；请求DTO已补齐，响应模型仍需逐步显式建模）
 - ~~补充自动化的数据残留检查和文档链接检查~~ ✅ 已完成（清理逻辑完备确认）
 - ~~OpenAPI spec重新生成校验~~ ✅ 已完成（与源码一致）
 - ~~Prisma查询审计~~ ✅ 已完成（无N+1；新增2个复合索引覆盖today和时间线热路径）
