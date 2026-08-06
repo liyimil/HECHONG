@@ -29,7 +29,7 @@
 | G0-04 | Docker Compose本地依赖 | ✅ | Docker Desktop 4.83 + Docker Compose v5.3.1；`docker compose -p hepet up -d` 启动 PostgreSQL 17-alpine 和 Redis 8-alpine 容器，健康检查通过，down/up 可重复 |
 | G0-05 | Prisma迁移 | ✅ | PostgreSQL 17空库3个迁移成功；迁移后数据库与当前Prisma Schema差异为零；含复合索引优化迁移 |
 | G0-06 | OpenAPI基线 | ✅ | `/v1`、统一错误体、`docs/openapi.json`、生成与CI差异检查 |
-| G0-07 | CI | 🟡 | 提交`3c248eb`的Hosted Push CI中Node/PG/Redis/Android/iOS全绿；仍需PR事件成功记录并配置Required Checks |
+| G0-07 | CI | ✅ | PR [#1](https://github.com/liyimil/HECHONG/pull/1)的`pull_request`运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)中Node/PG/Redis、Android集成/APK和macOS iOS无签名构建全绿；`main`严格要求`node`、`flutter-android`、`flutter-ios`且管理员同样受保护 |
 | G0-08 | 配置与密钥 | ✅ | `.env.example`、Zod校验、Git忽略和密钥快速失败；生产密钥另见配置清单 |
 | G0-09 | 请求追踪/日志脱敏 | ✅ | 请求ID、日志白名单、敏感字段测试 |
 | G0-10 | 功能开关 | ✅ | `EXTRA_EXECUTION`环境/家庭/用户作用域、内部接口和审计 |
@@ -38,7 +38,7 @@
 | SP-03 | Drift离线恢复 | ✅ | 文件数据库重开保留requestId/payload/PENDING |
 | SP-04 | BullMQ延迟与取消 | ✅ | 任务完成取消+发送前DB重检；Worker重启测试 |
 
-G0下一步：用真实PR验证`pull_request`路径并为`main`配置Required Checks；随后补Android真机启动和JPush真机Spike。
+G0下一步：补Android真机启动和JPush真机Spike；PR CI与分支保护门禁已闭环。
 
 ---
 
@@ -399,7 +399,7 @@ Zod 配置使用 `superRefine` 校验四项必须同时配置。production 下�
 ### 15.2 外部配置状态
 
 - [x] Git远端仓库URL和写权限（`liyimil/HECHONG`）
-- [ ] 分支保护/Required Checks
+- [x] 分支保护/Required Checks（`main`严格要求`node`、`flutter-android`、`flutter-ios`，管理员同样受约束）
 - [x] Hosted CI成功记录（当前检查使用测试环境变量，不依赖仓库Secrets）
 - [x] Docker运行时在当前机器的完整Compose验证（PostgreSQL 17与Redis 8容器健康）
 - [ ] staging ECS/容器运行环境

@@ -6,6 +6,7 @@
 
 | 能力 | 证据 | 状态 |
 | --- | --- | --- |
+| PR CI与分支保护 | PR [#1](https://github.com/liyimil/HECHONG/pull/1)在提交`be9e57b`上的运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)三项全绿；`main`严格要求`node`、`flutter-android`、`flutter-ios`，管理员同样受保护并禁止强推/删除 | 自动化与托管门禁通过 |
 | Node格式、类型、单测、构建 | 独立PostgreSQL 17数据库执行`RUN_DATABASE_INTEGRATION=1 npm run check`；API 35个suite/87项、Worker 7个suite/20项 | 自动化通过 |
 | API纵向HTTP闭环 | 真实NestJS AppModule、Guard、Prisma和PostgreSQL完成两账号短信登录、家庭/宠物/计划、今日、幂等完成、时间线、邀请加入和游标增量同步；仅替换外部短信发送Provider | 本机自动化通过；移动真机到staging的端到端仍待验收 |
 | Flutter静态检查、组件与Android集成测试 | `flutter analyze`零问题；18项单元/Widget测试，含计划响应解析、更新版本保护、暂停/恢复入口和窄屏2倍字体无溢出；Android 15 AOSP ATD上2项`integration_test`；Android 16/API 36模拟器安装启动并验证家庭时区、任务跳过以及API断开/恢复无未处理Socket异常 | 本机与Hosted CI自动化通过；厂商真机待验收 |
@@ -14,7 +15,7 @@
 | 请求幂等数据库并发 | PostgreSQL 17.10并发提交100次完全相同的`requestId`和请求体；100个响应结构相同，幂等行、有效记录、ChangeEvent、Outbox和AuditLog均各1条 | 本机自动化通过 |
 | 数据库逻辑备份恢复 | PostgreSQL 17备份恢复到隔离数据库，迁移/行数/关系/对象所有权/Schema一致，应用角色可访问；RTO 0.310秒 | 本机自动化通过；云PITR待验收 |
 | API/Worker真实依赖启动 | API和Worker连接PostgreSQL 17及隔离Redis完成冒烟；当前Android预览使用健康的Redis 8.8.0 Docker容器；健康检查返回`ok`，保护接口返回401，BullMQ队列、调度器和投递消费者就绪 | 本机自动化通过；staging独立资源仍待验收 |
-| Android/iOS持续构建 | 2026-07-26主工作树Android Debug APK冷构建并安装启动；2026-07-22提交`3c248eb`的[Hosted CI #29883750457](https://github.com/liyimil/HECHONG/actions/runs/29883750457)中Node、Android ATD/APK和macOS iOS无签名Debug构建全绿 | 双端Hosted持续构建通过；正式签名与真机仍待验收 |
+| Android/iOS持续构建 | 2026-08-05本机Android Debug APK构建并通过包/签名/权限复核；提交`be9e57b`的PR运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)中Android集成/APK与macOS iOS无签名Debug构建全绿 | 双端Hosted持续构建通过；正式签名与真机仍待验收 |
 | Android权限最小化 | 最终APK仅保留网络、通知、角标、支付和JPush必要权限；定位、电话状态、全应用查询和旧存储权限均不存在，CI会检查最终APK防止依赖升级回归 | 自动化通过 |
 | 权限边界 | 授权边界静态测试及各服务权限测试 | 自动化通过 |
 | 完成后停止通知 | 任务事务取消+Worker发送前重检测试 | 自动化通过 |

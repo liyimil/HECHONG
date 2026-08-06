@@ -19,7 +19,7 @@
 | G0-04 | 自动通过 | Docker Desktop中的PostgreSQL 17与Redis 8 Compose组合可重复启动并通过健康检查；README和Compose定义存在。 |
 | G0-05 | 自动通过 | PostgreSQL 17隔离空库成功执行全部3个Prisma迁移，迁移后数据库与当前Prisma Schema差异为零。 |
 | G0-06 | 自动通过 | `/v1`、稳定错误体、Swagger生成器及 `docs/openapi.json` 已生成。 |
-| G0-07 | Hosted Push CI通过 / PR门禁待验收 | Git远端已配置；提交`3c248eb`的[Hosted CI #29883750457](https://github.com/liyimil/HECHONG/actions/runs/29883750457)中Node、Android和iOS三项全绿。工作流虽声明`pull_request`，但尚无PR成功记录，`main`也未启用Required Checks。 |
+| G0-07 | 自动通过 / 分支保护已启用 | PR [#1](https://github.com/liyimil/HECHONG/pull/1)的`pull_request`运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)中Node、Android和iOS三项全绿；`main`启用严格Required Checks（`node`、`flutter-android`、`flutter-ios`）、管理员保护并禁止强推/删除。 |
 | G0-08 | 自动通过 | `.env.example`、Zod快速失败、Secret注入约束及无真实密钥检查。 |
 | G0-09 | 自动通过 | 请求ID、结构化日志白名单、敏感字段不记录及授权边界测试。 |
 | G0-10 | 自动通过 | `EXTRA_EXECUTION`支持环境全局、家庭、用户覆盖，内部密钥、审计和回滚手册齐全。 |
@@ -131,7 +131,7 @@
 
 ## 当前不能宣布完成的硬门禁
 
-1. Hosted Push CI已全绿，但`main`尚未启用分支保护/Required Checks，且还没有Pull Request事件的成功记录；Android真机启动仍未验收。
+1. Hosted Push与真实PR CI均已全绿，`main`分支保护/Required Checks已启用；Android真机启动仍未验收。
 2. Android厂商推送、iOS APNs/TestFlight、StoreKit沙盒和双真机3秒同步未验收。
 3. 正式域名、云资源、短信/推送/Apple凭据、告警到人和云RDS PITR/加密恢复尚未建立；本地逻辑恢复已通过。
 4. 30户连续14天封闭测试尚未执行。

@@ -130,8 +130,8 @@ JPush / APNs / Android厂商通道
   - `144f2d6 docs: update handoff after baseline commit`
   - `c4d450b ci: build database package before integration tests`
   - `3c248eb ci: build all internal API packages`
-- Git远端已配置并推送；提交`3c248eb`的[Hosted CI #29883750457](https://github.com/liyimil/HECHONG/actions/runs/29883750457)中Node、Android和iOS三项全绿。
-- `main`尚未配置分支保护/Required Checks，工作流也尚无Pull Request事件成功记录。
+- Git远端已配置并推送；PR [#1](https://github.com/liyimil/HECHONG/pull/1)的`pull_request`运行[#31003760768](https://github.com/liyimil/HECHONG/actions/runs/31003760768)中Node、Android和iOS三项全绿。
+- `main`已启用严格Required Checks：`node`、`flutter-android`、`flutter-ios`；管理员同样受保护，强推和分支删除已禁用。
 
 ### 3.2 G1 账号、家庭、宠物
 
@@ -301,8 +301,9 @@ JPush / APNs / Android厂商通道
 - [集成测试增强 & SMS适配器](./evidence/2026-07-22-integration-enhancement.md)
 - [Android家庭时区修复与主工作树质量门禁](./evidence/2026-07-26-android-timezone-and-quality-gates.md)
 - [移动端计划管理与Android构建](./evidence/2026-08-05-mobile-plan-management.md)
+- [PR CI与main分支保护](./evidence/2026-08-05-pr-ci-and-branch-protection.md)
 
-尚无以下证据：PR Required Check、iOS正式签名/真机/TestFlight、真实JPush/APNs、厂商真机、StoreKit沙盒、staging性能、云PITR和真实封测。macOS Hosted Runner上的iOS无签名Debug构建已有成功证据。
+尚无以下证据：iOS正式签名/真机/TestFlight、真实JPush/APNs、厂商真机、StoreKit沙盒、staging性能、云PITR和真实封测。macOS Hosted Runner上的iOS无签名Debug构建已有成功证据。
 
 ---
 
@@ -414,9 +415,9 @@ HEPET_ANDROID_KEY_PASSWORD
 
 当前托管状态：
 
-- Git远端已配置为`liyimil/HECHONG`，Hosted Push CI已有全绿记录；
+- Git远端已配置为`liyimil/HECHONG`，Hosted Push和真实PR CI均有全绿记录；
 - 当前工作流使用显式测试环境变量，不需要仓库CI secrets；
-- 仓库分支保护、Required Checks和Pull Request成功记录仍没有；
+- `main`已配置严格Required Checks（`node`、`flutter-android`、`flutter-ios`）、管理员保护并禁止强推/删除；
 - 阿里云ECS/RDS/Tair/OSS/SLS/KMS/域名/证书；
 - 微信开放平台应用；
 - Apple Developer/App Store Connect商品与测试账号；
@@ -551,18 +552,17 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 ## 10. 已知风险与禁止误判
 
-1. **Hosted Push CI已通过，但PR门禁未闭环。** `main`尚无分支保护/Required Checks，也没有Pull Request事件成功记录。
-2. **iOS只有无签名Hosted构建证据。** 这证明Xcode编译链路可用，不等于正式签名、真机、APNs或TestFlight通过。
-3. **推送没有真机证据。** JPush适配层和测试存在不等于厂商通道可达。
-4. **Debug APK不可发布。** 它使用Debug证书和占位AppKey。
-5. **生产短信尚未真实冒烟。** 阿里云短信适配器骨架已实现（6个单测通过），但尚未用真实签名/模板/AccessKey发送验证码。
-6. **云资源尚未创建。** 本地逻辑备份恢复不能替代RDS PITR和加密恢复。
-7. **外部登录未联调。** 微信/Apple源码测试不能替代平台应用配置和真机授权。
-8. **支付未验收。** StoreKit源码不能替代沙盒购买、恢复、退款和Server Notification。
-9. **模拟器不是厂商真机。** Android ATD不能证明华为/小米/OPPO/vivo后台推送。
-10. **自动可访问性测试不是人工读屏。** 双端VoiceOver/TalkBack和对比度仍需设备矩阵。
-11. **不要扩成宠物健康大全。** 健康能力只服务协作，不增加AI诊断、社区、商城等非目标。
-12. **不要升级基础工具链顺手修问题。** JPush、Gradle、Flutter升级需独立验证并重跑权限/真机矩阵。
+1. **iOS只有无签名Hosted构建证据。** 这证明Xcode编译链路可用，不等于正式签名、真机、APNs或TestFlight通过。
+2. **推送没有真机证据。** JPush适配层和测试存在不等于厂商通道可达。
+3. **Debug APK不可发布。** 它使用Debug证书和占位AppKey。
+4. **生产短信尚未真实冒烟。** 阿里云短信适配器骨架已实现（6个单测通过），但尚未用真实签名/模板/AccessKey发送验证码。
+5. **云资源尚未创建。** 本地逻辑备份恢复不能替代RDS PITR和加密恢复。
+6. **外部登录未联调。** 微信/Apple源码测试不能替代平台应用配置和真机授权。
+7. **支付未验收。** StoreKit源码不能替代沙盒购买、恢复、退款和Server Notification。
+8. **模拟器不是厂商真机。** Android ATD不能证明华为/小米/OPPO/vivo后台推送。
+9. **自动可访问性测试不是人工读屏。** 双端VoiceOver/TalkBack和对比度仍需设备矩阵。
+10. **不要扩成宠物健康大全。** 健康能力只服务协作，不增加AI诊断、社区、商城等非目标。
+11. **不要升级基础工具链顺手修问题。** JPush、Gradle、Flutter升级需独立验证并重跑权限/真机矩阵。
 
 ---
 
@@ -570,18 +570,17 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 以下都是完整目标的真实组成部分，不能因“需要外部资源”而从目标中删除：
 
-1. `main`分支保护、Required Checks和一次真实PR自动检查成功记录；
-2. staging独立PostgreSQL、Redis/Tair、私有OSS、HTTPS域名、密钥和部署；
-3. 生产短信Provider和真实验证码冒烟；
-4. Android正式签名、JPush及四家厂商通道真机矩阵；
-5. iOS正式签名/真机构建、Apple/微信登录、APNs和TestFlight；
-6. StoreKit商品、沙盒购买/恢复/退款与服务端通知；
-7. 双账号双真机3秒同步P95；
-8. 真机断网/弱网/切网/杀进程/权限拒绝矩阵；
-9. staging k6性能与容量结果；
-10. 真实Bucket私有策略、告警到人、RDS PITR/加密恢复；
-11. 正式运营主体、客服、隐私/用户协议法律审核、提审截图和演示账号；
-12. 30户连续14天封闭测试和产品成立指标。
+1. staging独立PostgreSQL、Redis/Tair、私有OSS、HTTPS域名、密钥和部署；
+2. 生产短信Provider和真实验证码冒烟；
+3. Android正式签名、JPush及四家厂商通道真机矩阵；
+4. iOS正式签名/真机构建、Apple/微信登录、APNs和TestFlight；
+5. StoreKit商品、沙盒购买/恢复/退款与服务端通知；
+6. 双账号双真机3秒同步P95；
+7. 真机断网/弱网/切网/杀进程/权限拒绝矩阵；
+8. staging k6性能与容量结果；
+9. 真实Bucket私有策略、告警到人、RDS PITR/加密恢复；
+10. 正式运营主体、客服、隐私/用户协议法律审核、提审截图和演示账号；
+11. 30户连续14天封闭测试和产品成立指标。
 
 ---
 
@@ -591,8 +590,8 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 1. 已配置并推送产品仓库`liyimil/HECHONG`。
 2. 已修复干净Runner缺少内部Domain/Database构建产物的问题。
-3. 已取得Node、Android和macOS iOS三项Hosted绿灯，证据为CI #29883750457。
-4. 下一步创建真实PR验证`pull_request`触发，并为`main`配置分支保护和Required Checks。
+3. 已取得Node、Android和macOS iOS三项Hosted Push绿灯，证据为CI #29883750457。
+4. PR #1的`pull_request`运行#31003760768三项全绿；`main`严格Required Checks与管理员保护已启用。阶段A完成。
 
 ### 阶段B：staging
 
@@ -667,4 +666,4 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 本轮已把核心代码、Android模拟器、真实PostgreSQL并发、真实API纵向HTTP流程、运行时冒烟、备份恢复、自动测试、Git远端以及Hosted Node/Android/iOS三平台CI推进到可交接状态。
 
-完整目标仍保持活动状态。下一步先闭环PR Required Check和分支保护；其余高价值工作依赖云资源、平台账号、正式签名和真实设备。取得这些输入后应按第12节继续，而不是重写现有架构或重复自动化功能。
+完整目标仍保持活动状态。托管PR CI和分支保护已闭环；下一步进入staging与平台配置，依赖云资源、平台账号、正式签名和真实设备。取得这些输入后应按第12节继续，而不是重写现有架构或重复自动化功能。
