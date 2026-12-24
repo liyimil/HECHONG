@@ -395,6 +395,7 @@ model CareTask {
   name               String
   taskType           CareTaskType   @map("task_type")
   occurrenceIndex    Int            @default(0) @map("occurrence_index")
+  originalStartAt    DateTime       @map("original_start_at") @db.Timestamptz(3)
   scheduledStartAt   DateTime       @map("scheduled_start_at") @db.Timestamptz(3)
   scheduledEndAt     DateTime       @map("scheduled_end_at") @db.Timestamptz(3)
   status             CareTaskStatus @default(SCHEDULED)
@@ -413,6 +414,7 @@ model CareTask {
   notifications      Notification[]
 
   @@unique([planId, scheduledStartAt, occurrenceIndex])
+  @@unique([planId, originalStartAt, occurrenceIndex])
   @@index([householdId, scheduledStartAt, status])
   @@index([petId, scheduledStartAt])
   @@index([householdId, assigneeUserId, scheduledStartAt, status])

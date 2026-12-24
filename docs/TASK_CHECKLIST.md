@@ -1,6 +1,6 @@
 # 和宠 MVP——任务与配置完整清单
 
-更新时间：2026-08-05
+更新时间：2026-12-24
 
 依据：[IMPLEMENTATION_PLAN](./IMPLEMENTATION_PLAN.md)、[ARCHITECTURE](./ARCHITECTURE.md)、[TECHNOLOGY_SELECTION](./TECHNOLOGY_SELECTION.md)
 
@@ -27,9 +27,9 @@
 | G0-02 | Flutter双端工程 | 🟡 | Android 16/API 36模拟器已安装并启动主工作树Debug APK，Hosted ATD/APK和macOS Hosted iOS无签名构建通过；按原验收条件仍需Android真机启动 |
 | G0-03 | NestJS API与Worker | ✅ | 两进程连接真实PostgreSQL和隔离Redis启动，健康与优雅关闭路径存在 |
 | G0-04 | Docker Compose本地依赖 | ✅ | Docker Desktop 4.83 + Docker Compose v5.3.1；`docker compose -p hepet up -d` 启动 PostgreSQL 17-alpine 和 Redis 8-alpine 容器，健康检查通过，down/up 可重复 |
-| G0-05 | Prisma迁移 | ✅ | PostgreSQL 17空库3个迁移成功；迁移后数据库与当前Prisma Schema差异为零；含复合索引优化迁移 |
+| G0-05 | Prisma迁移 | ✅ | PostgreSQL 17空库5个迁移成功；迁移后数据库与当前Prisma Schema差异为零；含复合索引优化迁移 |
 | G0-06 | OpenAPI基线 | ✅ | `/v1`、统一错误体、`docs/openapi.json`、生成与CI差异检查；41个DTO schema非空并包含可推断校验约束，生成器拒绝空DTO |
-| G0-07 | CI | ✅ | PR [#1](https://github.com/liyimil/HECHONG/pull/1)在提交`4f17984`上的`pull_request`运行[#31060694287](https://github.com/liyimil/HECHONG/actions/runs/31060694287)中Node/PG/Redis、Android集成/APK和macOS iOS无签名构建全绿；`main`严格要求`node`、`flutter-android`、`flutter-ios`且管理员同样受保护 |
+| G0-07 | CI | ✅ | 已提交基线中，PR [#1](https://github.com/liyimil/HECHONG/pull/1)在提交`4f17984`上的`pull_request`运行[#31060694287](https://github.com/liyimil/HECHONG/actions/runs/31060694287)中Node/PG/Redis、Android集成/APK和macOS iOS无签名构建全绿；`main`严格要求`node`、`flutter-android`、`flutter-ios`且管理员同样受保护。本轮纠正变更尚无Hosted CI结果 |
 | G0-08 | 配置与密钥 | ✅ | `.env.example`、Zod校验、Git忽略和密钥快速失败；生产密钥另见配置清单 |
 | G0-09 | 请求追踪/日志脱敏 | ✅ | 请求ID、日志白名单、敏感字段测试 |
 | G0-10 | 功能开关 | ✅ | `EXTRA_EXECUTION`环境/家庭/用户作用域、内部接口和审计 |
@@ -69,15 +69,15 @@ G1下一步：用阿里云真实签名/模板/AccessKey冒烟短信发送；拿�
 | G2-03 | 时间窗口计划 | ✅ | 窗口与计划时区状态计算测试 |
 | G2-04 | 周/月/单次 | ✅ | 跨月、月底、闰年和结束日期测试 |
 | G2-05 | 任务生成器 | ✅ | 创建/滚动补齐、唯一约束和幂等重跑 |
-| G2-06 | 单次覆盖/取消 | ✅ | 只改本次，不改计划和历史 |
+| G2-06 | 单次覆盖/取消 | ✅ | 今日页创建者和管理员可调整当天单次时间、取消本次。真实HTTP验证幂等重试、取消旧提醒和原时段去重 |
 | G2-07 | 暂停/恢复/修改 | ✅ | 服务端只重建未来未触碰任务，历史不重写；Flutter计划管理页可修改名称、时间、窗口和提醒，并暂停/恢复 |
 | G2-08 | 完成普通任务 | ✅ | 同requestId 100并发仅一个业务结果；真实HTTP幂等重试 |
 | G2-09 | 跳过任务 | ✅ | 原因、状态、审计和时间线区分；真实HTTP及Android模拟器UI验证 |
-| G2-10 | 撤销/纠正 | ✅ | REVOKED/SUPERSEDED记录链和状态重算；真实HTTP集成测试验证 |
+| G2-10 | 撤销/纠正 | ✅ | REVOKED/SUPERSEDED记录链和状态重算已有真实HTTP测试；同`requestId`纠正双真实事务只产生一套业务结果；今日页可按家庭时区修正完成时间或撤销，并区分原执行人与纠正操作人 |
 | G2-11 | 风险等级 | ✅ | 高中低规则，无通用force绕过 |
 | G2-12 | ChangeEvent/Outbox | ✅ | 业务、变更、Outbox同事务 |
 
-G2无需重复开发。外部验收在G4/G5/G6/G9的真机、通知、离线和并发矩阵中完成。
+G2服务端无需重复开发；移动端已补齐完成时间纠正，下一项本地高价值候选是消费单次任务覆盖/取消端点。外部验收在G4/G5/G6/G9的真机、通知、离线和并发矩阵中完成。
 
 ---
 
@@ -88,12 +88,12 @@ G2无需重复开发。外部验收在G4/G5/G6/G9的真机、通知、离线和�
 | G3-01 | 四Tab导航 | ✅ | 今日/时间线/宠物/我的可访问 |
 | G3-02 | 今日聚合API | ✅ | 一次请求返回宠物、进度、任务、紧急项、最近动态；真实HTTP流程通过 |
 | G3-03 | 宠物切换 | ✅ | petId筛选和缓存隔离实现 |
-| G3-04 | 任务卡片 | ✅ | 状态、家庭时区时间、责任人、执行人、图标+文字；UTC设备上的Asia/Shanghai任务实测仍显示08:00～09:00；非终态支持跳过本次，终态阻止重复操作 |
+| G3-04 | 任务卡片 | ✅ | 状态、家庭时区时间、责任人、执行人、图标+文字；UTC设备上的Asia/Shanghai任务实测仍显示08:00～09:00；非终态支持跳过，已完成任务可纠正时间或撤销且不会进入重复完成流 |
 | G3-05 | 一键完成/5秒撤销 | 🟡 | 乐观更新和ATD完成0/1→1/1；真机100ms指标待测 |
 | G3-06 | 重复提示 | ✅ | 风险分级、原执行人/时间，高风险无直接重复入口 |
 | G3-07 | 30天时间线 | ✅ | 稳定游标、各记录类型、权益边界 |
 | G3-08 | 计划配置UI | ✅ | 新建支持模板、时间、周期、负责人和提醒偏移；今日页可进入计划管理，编辑并暂停/恢复 |
-| G3-09 | Drift缓存 | ✅ | 最近7天和待同步队列 |
+| G3-09 | Drift缓存 | ✅ | 最近7天和待同步队列；最新执行/主完成记录分别持久化，断网重载不丢失额外执行 |
 | G3-10 | 加载/错误/空状态 | ✅ | 重试、权限失效、无任务，不伪造完成 |
 | G3-11 | 可访问性基础 | 🟡 | 44pt、Semantics、大字体自动测试；双端读屏人工检查待设备 |
 | G3-12 | 深色/高对比 | 🟡 | 主题和非纯红绿表达存在；真机人工对比度待验收 |
@@ -106,7 +106,7 @@ G3下一步：在Android/iOS真机记录一键反馈时间、TalkBack/VoiceOver�
 
 | ID | 任务 | 状态 | 证据/下一动作 |
 | --- | --- | --- | --- |
-| G4-01 | 创建邀请 | ✅ | 高熵Token、摘要存储、六位码、过期/次数；ATD和真实HTTP测试 |
+| G4-01 | 创建邀请 | ✅ | 有效邀请列表与撤销、凭据摘要和幂等缓存脱敏。真实 HTTP 验证撤销后家庭码和链接均失效 |
 | G4-02 | 接受邀请 | ✅ | 预览、确认加入、不重配宠物；ATD和真实HTTP测试 |
 | G4-03 | 分享/二维码 | ✅ | 分享链接和QR；修复二维码布局崩溃；不含家庭敏感数据 |
 | G4-04 | Membership角色 | ✅ | CREATOR/ADMIN/MEMBER/READ_ONLY权限矩阵 |
@@ -157,7 +157,7 @@ G5下一步：先申请并配置JPush/厂商/APNs，再按前台、后台、锁�
 | G6-08 | 高风险离线提示 | ✅ | 明确未同步，不显示全家已同步 |
 | G6-09 | 高风险冲突页 | ✅ | 服务端/本地并列，不自动第二次有效用药 |
 | G6-10 | 权限收回 | ✅ | 清缓存，旧令牌和离线队列拒绝写入 |
-| G6-11 | 审计查看 | ✅ | 完成、撤销、纠正、额外执行链 |
+| G6-11 | 审计查看 | ✅ | 完成、撤销、纠正、额外执行链；客户端可从今日页发起时间纠正并保留原执行人，按追加记录ID关联并区分执行人与纠正/撤销操作人 |
 
 G6代码和数据库规则已有强证据；仍需G9真机断网/切网/杀进程重复验证。
 
@@ -208,10 +208,10 @@ G8下一步：创建staging云资源，验证HTTPS/Bucket/指标/告警；执行
 
 | ID | 任务 | 状态 | 证据/下一动作 |
 | --- | --- | --- | --- |
-| G9-01 | Android设备矩阵 | 🟡 | API35 ATD 2项通过；需主流系统及华为/小米/OPPO/vivo真机 |
+| G9-01 | Android设备矩阵 | 🟡 | 既有提交在API35 ATD 2项通过；本轮扩展纠正流程后在Android 16/API 36模拟器2/2通过，HTTP为测试假后端；仍需主流系统及华为/小米/OPPO/vivo真机 |
 | G9-02 | iOS设备矩阵 | ❌ | 需最低/当前iOS、TestFlight、登录/任务/推送/购买报告 |
 | G9-03 | 弱网/断网 | ❌ | 离线代码/自动测试存在；需真机丢包、断网、切网、重启报告 |
-| G9-04 | 并发/幂等 | ✅ | 50不同请求+100相同requestId真实PG；API 35 suite / 87 tests；Worker 7 suite / 20 tests |
+| G9-04 | 并发/幂等 | ✅ | PostgreSQL 17.10通过50个不同请求竞争、100个相同请求重试、双事务纠正及单次改期重试 |
 | G9-05 | 性能 | 🟡 | 本机k6预检：30s/300请求/P95=14.37ms/失败率0%（阈值全通过）；仍需staging执行并记录P95 |
 | G9-06 | 权限/安全 | ✅ | 越权、过期邀请、旧令牌、签名附件自动测试 |
 | G9-07 | 可访问性 | 🟡 | 44pt/大字体/状态图文自动测试；双端读屏/对比人工矩阵待设备 |
@@ -232,16 +232,17 @@ G9下一步：完成staging和平台配置后执行设备/网络/性能/审核�
 - [x] ESLint
 - [x] TypeScript typecheck
 - [x] 所有Node构建
-- [x] API 35 suite / 87 tests（`RUN_DATABASE_INTEGRATION=1`）
-- [x] Worker 7 suite / 20 tests
+- [x] API 35 suite / 87 tests（2026-07-26，`RUN_DATABASE_INTEGRATION=1`真实PostgreSQL）
+- [x] API 36 suite / 96 tests（含真实数据库集成）
+- [x] Worker 7 suite / 22 tests
 - [x] PostgreSQL 17.10空库迁移
 - [x] 50个不同请求竞争高风险任务
 - [x] 100次相同requestId并发重试
 - [x] 真实AppModule HTTP纵向流程
 - [x] 测试数据清理回0
 - [x] Flutter analyze 0问题
-- [x] Flutter单元/Widget 18项
-- [x] Android ATD `integration_test` 2项
+- [x] Flutter单元/Widget 37/37，含v1→v2缓存迁移、审计归因、主记录/额外执行在线及离线分离和版本竞态
+- [x] Android 16/API 36模拟器`integration_test` 2/2；纠正场景使用测试假HTTP后端
 - [x] Android Debug APK构建/安装/启动（Android 16/API 36模拟器）及既有签名/Manifest权限检查
 - [x] PostgreSQL逻辑备份恢复
 - [x] API/Worker连接PostgreSQL+Redis DB15冒烟
@@ -462,13 +463,15 @@ Zod 配置使用 `superRefine` 校验四项必须同时配置。production 下�
 不要伪造外部完成状态。可以继续做的本地工作包括：
 
 - ~~实现并测试生产短信Provider的适配层~~ ✅ 已完成（阿里云 SMS 适配器 + 单测）
-- ~~增强真实PostgreSQL的API纵向测试覆盖跳过、撤销、纠正、成员移除和导出~~ ✅ 已完成（当前全量87 tests pass）
+- ~~增强真实PostgreSQL的API纵向测试覆盖跳过、撤销、纠正、成员移除和导出~~ ✅ 已完成（2026-07-26真实PG全量87 tests pass；当前工作树本地91通过/4按环境跳过/95总计，本轮真实HTTP与纠正竞态各`1/1`）
 - ~~在本机隔离环境执行短时k6，作为预检但不替代staging~~ ✅ 已完成（30s/300请求/P95=14.37ms/失败率0%）
 - ~~验证Docker Compose可重复启动（前提是安全可用的Docker运行时）~~ ✅ 已完成（Docker Desktop 4.83，PG 17-alpine + Redis 8-alpine健康通过）
-- ~~审核OpenAPI与Flutter请求/响应契约~~ ✅ 已复审（65个操作中Flutter消费52个；剩余13个含2个非移动端和11个客户端候选缺口；请求DTO已补齐，响应模型仍需逐步显式建模）
+- ~~审核OpenAPI与Flutter请求/响应契约~~ ✅ 已复审（66个操作中Flutter消费56个；剩余10个含2个非移动端和8个客户端候选缺口；请求DTO已补齐，响应模型仍需逐步显式建模）
 - ~~补充自动化的数据残留检查和文档链接检查~~ ✅ 已完成（清理逻辑完备确认）
 - ~~OpenAPI spec重新生成校验~~ ✅ 已完成（与源码一致）
 - ~~Prisma查询审计~~ ✅ 已完成（无N+1；新增2个复合索引覆盖today和时间线热路径）
+- ~~补齐移动端照护记录完成时间纠正~~ ✅ 已完成（确定性幂等键+服务端并发回查、家庭IANA时区、主记录/最新执行在线及离线分离、审计操作人、版本单调合并及未来时间双端拒绝；Flutter 37/37，Android 16/API 36模拟器`integration_test` 2/2）
+- [ ] 消费移动端单次任务覆盖/取消端点，补齐“仅修改本次”和“取消本次”用户流程
 
 每项完成后都要运行最窄测试和相关全量检查，更新证据与状态。
 

@@ -1226,6 +1226,33 @@
       }
     },
     "/v1/households/{householdId}/invitations": {
+      "get": {
+        "operationId": "InvitationsController_list",
+        "parameters": [
+          {
+            "name": "householdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active invitations for household managers",
+        "tags": [
+          "invitations"
+        ]
+      },
       "post": {
         "operationId": "InvitationsController_create",
         "parameters": [
@@ -3203,6 +3230,11 @@
       "CorrectCareRecordDto": {
         "type": "object",
         "properties": {
+          "performedByUserId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Required when reasonCode is WRONG_ACTOR; must identify an active household member"
+          },
           "requestId": {
             "type": "string",
             "format": "uuid"

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/time/household_time.dart';
@@ -104,6 +105,15 @@ class TodayPage extends ConsumerWidget {
                     onPressed: () =>
                         _handleTask(context, ref, task, data.timezone),
                     onSkip: () => _handleSkip(context, ref, task),
+                    onManage: data.canManageTasks
+                        ? (cancel) => _manageOccurrence(
+                            context,
+                            ref,
+                            task,
+                            data.timezone,
+                            cancel,
+                          )
+                        : null,
                   ),
               ],
               const SizedBox(height: 20),
@@ -120,10 +130,19 @@ class TodayPage extends ConsumerWidget {
                     onPressed: () =>
                         _handleTask(context, ref, task, data.timezone),
                     onSkip: () => _handleSkip(context, ref, task),
+                    onManage: data.canManageTasks
+                        ? (cancel) => _manageOccurrence(
+                            context,
+                            ref,
+                            task,
+                            data.timezone,
+                            cancel,
+                          )
+                        : null,
                   ),
               if (data.recentActivity != null) ...[
                 const SizedBox(height: 12),
-                _RecentActivityCard(
+                RecentActivityCard(
                   activity: data.recentActivity!,
                   timezone: data.timezone,
                 ),
@@ -218,6 +237,86 @@ class TodayPage extends ConsumerWidget {
     }
   }
 
+  Future<void> _manageOccurrence(
+    BuildContext context,
+    WidgetRef ref,
+    TodayTask task,
+    String timezone,
+    bool cancel,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final local = tz.TZDateTime.from(
+      task.scheduledStartAt,
+      tz.getLocation(timezone),
+    );
+    DateTime? start;
+    if (!cancel) {
+      final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(local),
+        helpText: '本次开始时间（$timezone）',
+      );
+      if (!context.mounted || time == null) return;
+      start = householdWallTimeToUtc(
+        date: local,
+        hour: time.hour,
+        minute: time.minute,
+        timezone: timezone,
+      );
+      if (isSameHouseholdMinute(start, task.scheduledStartAt, timezone)) return;
+      if (start.isBefore(DateTime.now())) {
+        messenger.showSnackBar(const SnackBar(content: Text('请选择今天尚未到达的时间')));
+        return;
+      }
+    }
+    final end = start?.add(
+      task.scheduledEndAt.difference(task.scheduledStartAt),
+    );
+    final description = start == null
+        ? '取消后将停止本次提醒。'
+        : '调整为 ${formatHouseholdTime(start, timezone, pattern: 'MM-dd HH:mm')} 至 ${formatHouseholdTime(end!, timezone, pattern: 'MM-dd HH:mm')}。';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('${task.pet.name} · ${task.name}'),
+        content: Text('$description\n仅对本次任务生效，后续计划照常执行。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('返回'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(cancel ? '确认取消本次' : '确认调整'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref
+          .read(todayControllerProvider.notifier)
+          .updateOccurrence(task, cancel: cancel, start: start);
+      if (context.mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(cancel ? '本次任务已取消' : '本次时间已调整')),
+        );
+      }
+    } on ApiException catch (error) {
+      if (context.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              error.code == 'TASK_NOT_EDITABLE'
+                  ? '任务已变化或已有记录，请核对最新状态'
+                  : error.message,
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _handleSkip(
     BuildContext context,
     WidgetRef ref,
@@ -274,10 +373,13 @@ class TodayPage extends ConsumerWidget {
     TodayTask task,
     String timezone,
   ) async {
-    final record = task.latestRecord;
-    final detail = record == null
+    final displayRecord = task.latestRecord;
+    final primaryRecord = task.primaryRecord;
+    final detail = displayRecord == null
         ? '该任务已经完成。'
-        : '已由${record.actor.nickname}于${formatHouseholdTime(record.performedAt, timezone)}完成。';
+        : displayRecord.type == 'EXTRA_EXECUTION'
+        ? '最近一次额外执行：${displayRecord.actor.nickname} · ${formatHouseholdTime(displayRecord.performedAt, timezone)}。'
+        : '已由${displayRecord.actor.nickname}于${formatHouseholdTime(displayRecord.performedAt, timezone)}完成。';
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -297,10 +399,9 @@ class TodayPage extends ConsumerWidget {
             onPressed: () => Navigator.pop(dialogContext, 'audit'),
             child: const Text('查看审计'),
           ),
-          if (record != null &&
-              const ['COMPLETION', 'CORRECTION'].contains(record.type))
+          if (primaryRecord != null)
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, 'revoke'),
+              onPressed: () => Navigator.pop(dialogContext, 'record_issue'),
               child: const Text('原记录有误'),
             ),
           TextButton(
@@ -319,7 +420,48 @@ class TodayPage extends ConsumerWidget {
       await _showAudit(context, ref, task, timezone);
       return;
     }
-    if (action == 'revoke') {
+    if (action == 'record_issue') {
+      final resolution = await _selectRecordIssueResolution(context);
+      if (resolution == null || !context.mounted) return;
+      if (resolution == 'correct_time') {
+        final recordToCorrect = primaryRecord!;
+        final correctedAt = await _selectCorrectedTime(
+          context,
+          recordToCorrect.performedAt,
+          timezone,
+        );
+        if (correctedAt == null || !context.mounted) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('确认纠正完成时间？'),
+            content: Text(
+              '原时间：${formatHouseholdTime(recordToCorrect.performedAt, timezone, pattern: 'MM-dd HH:mm')}\n'
+              '新时间：${formatHouseholdTime(correctedAt, timezone, pattern: 'MM-dd HH:mm')}\n\n'
+              '仅家庭创建者或管理员可以操作。原记录会保留在审计链中。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('确认纠正'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !context.mounted) return;
+        await _runCompletedMutation(
+          context,
+          () => ref
+              .read(todayControllerProvider.notifier)
+              .correctCompletionTime(task, performedAt: correctedAt),
+          successMessage: '完成时间已纠正，原记录仍保留在审计链中',
+        );
+        return;
+      }
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -393,23 +535,121 @@ class TodayPage extends ConsumerWidget {
         ),
       );
 
+  Future<String?> _selectRecordIssueResolution(BuildContext context) =>
+      showDialog<String>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: const Text('如何处理错误记录？'),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
+              child: Text('纠正会保留任务完成状态；撤销会重新打开本次任务。两种操作都会永久保留审计痕迹。'),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, 'correct_time'),
+              child: const ListTile(
+                leading: Icon(Icons.edit_calendar_outlined),
+                title: Text('纠正完成时间'),
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, 'revoke'),
+              child: const ListTile(
+                leading: Icon(Icons.undo),
+                title: Text('撤销原完成记录'),
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('取消'),
+            ),
+          ],
+        ),
+      );
+
+  Future<DateTime?> _selectCorrectedTime(
+    BuildContext context,
+    DateTime original,
+    String timezone,
+  ) async {
+    final location = tz.getLocation(timezone);
+    final localOriginal = tz.TZDateTime.from(original, location);
+    final localNow = tz.TZDateTime.now(location);
+    final initialDate = DateTime(
+      localOriginal.year,
+      localOriginal.month,
+      localOriginal.day,
+    );
+    final today = DateTime(localNow.year, localNow.month, localNow.day);
+    final defaultFirstDate = DateTime(
+      localNow.year - 1,
+      localNow.month,
+      localNow.day,
+    );
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: initialDate.isBefore(defaultFirstDate)
+          ? initialDate
+          : defaultFirstDate,
+      lastDate: initialDate.isAfter(today) ? initialDate : today,
+      helpText: '选择实际完成日期',
+      cancelText: '取消',
+      confirmText: '确定',
+    );
+    if (selectedDate == null || !context.mounted) return null;
+    final selectedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: localOriginal.hour,
+        minute: localOriginal.minute,
+      ),
+      helpText: '选择实际完成时间',
+      cancelText: '取消',
+      confirmText: '确定',
+    );
+    if (selectedTime == null) return null;
+    final correctedAt = householdWallTimeToUtc(
+      date: selectedDate,
+      hour: selectedTime.hour,
+      minute: selectedTime.minute,
+      timezone: timezone,
+    );
+    if (correctedAt.isAfter(DateTime.now().toUtc())) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('完成时间不能晚于当前时间')));
+      }
+      return null;
+    }
+    if (isSameHouseholdMinute(correctedAt, original, timezone)) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('请选择与原记录不同的完成时间')));
+      }
+      return null;
+    }
+    return correctedAt;
+  }
+
   Future<void> _runCompletedMutation(
     BuildContext context,
     Future<void> Function() operation, {
     required String successMessage,
   }) async {
+    final messenger = ScaffoldMessenger.of(context);
     try {
       await operation();
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(successMessage)));
+      if (messenger.mounted) {
+        messenger.removeCurrentSnackBar();
+        messenger.showSnackBar(SnackBar(content: Text(successMessage)));
       }
     } on ApiException catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+      if (messenger.mounted) {
+        messenger.removeCurrentSnackBar();
+        messenger.showSnackBar(SnackBar(content: Text(error.message)));
       }
     }
   }
@@ -428,6 +668,8 @@ class TodayPage extends ConsumerWidget {
       final taskData = result['task']! as Map<String, dynamic>;
       final records = (taskData['records']! as List<dynamic>)
           .cast<Map<String, dynamic>>();
+      final auditLogs = (result['auditLogs']! as List<dynamic>)
+          .cast<Map<String, dynamic>>();
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -443,32 +685,11 @@ class TodayPage extends ConsumerWidget {
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: records.isEmpty
-                      ? const Center(child: Text('暂无记录'))
-                      : ListView.builder(
-                          itemCount: records.length,
-                          itemBuilder: (context, index) {
-                            final item = records[index];
-                            final actor =
-                                item['actor'] as Map<String, dynamic>?;
-                            final performedAt = DateTime.parse(
-                              item['performedAt'] as String,
-                            );
-                            return ListTile(
-                              leading: Icon(
-                                _recordIcon(item['type'] as String),
-                              ),
-                              title: Text(_recordTitle(item['type'] as String)),
-                              subtitle: Text(
-                                '${actor?['nickname'] ?? '家庭成员'} · ${formatHouseholdTime(performedAt, timezone, pattern: 'MM-dd HH:mm')}'
-                                '${item['reasonCode'] == null ? '' : '\n原因：${item['reasonCode']}'}',
-                              ),
-                              trailing: Text(
-                                _validityLabel(item['validity'] as String),
-                              ),
-                            );
-                          },
-                        ),
+                  child: CareTaskAuditRecordList(
+                    records: records,
+                    auditLogs: auditLogs,
+                    timezone: timezone,
+                  ),
                 ),
               ],
             ),
@@ -483,6 +704,68 @@ class TodayPage extends ConsumerWidget {
       }
     }
   }
+}
+
+class CareTaskAuditRecordList extends StatelessWidget {
+  const CareTaskAuditRecordList({
+    required this.records,
+    required this.auditLogs,
+    required this.timezone,
+    super.key,
+  });
+
+  final List<Map<String, dynamic>> records;
+  final List<Map<String, dynamic>> auditLogs;
+  final String timezone;
+
+  @override
+  Widget build(BuildContext context) {
+    if (records.isEmpty) return const Center(child: Text('暂无记录'));
+    return ListView.builder(
+      itemCount: records.length,
+      itemBuilder: (context, index) {
+        final record = records[index];
+        final type = record['type'] as String;
+        final actor = record['actor'] as Map<String, dynamic>?;
+        final performedAt = DateTime.parse(record['performedAt'] as String);
+        final details = <String>[
+          if (type != 'REVOCATION') '执行人：${actor?['nickname'] ?? '家庭成员'}',
+          '${type == 'REVOCATION' ? '撤销' : '执行'}时间：${formatHouseholdTime(performedAt, timezone, pattern: 'MM-dd HH:mm')}',
+          if (_operationLabel(type) case final label?)
+            '$label：${_operationActorName(record, type)}',
+          if (record['reasonCode'] case final reasonCode?) '原因：$reasonCode',
+        ];
+        return ListTile(
+          leading: Icon(_recordIcon(type)),
+          title: Text(_recordTitle(type)),
+          subtitle: Text(details.join('\n')),
+          trailing: Text(_validityLabel(record['validity'] as String)),
+        );
+      },
+    );
+  }
+
+  String _operationActorName(Map<String, dynamic> record, String type) {
+    final expectedAction = switch (type) {
+      'CORRECTION' => 'CARE_RECORD_CORRECTED',
+      'REVOCATION' => 'CARE_RECORD_REVOKED',
+      _ => null,
+    };
+    for (final log in auditLogs.reversed) {
+      if (log['resourceId'] == record['id'] &&
+          log['action'] == expectedAction) {
+        final actor = log['actor'] as Map<String, dynamic>?;
+        return actor?['nickname'] as String? ?? '未知成员';
+      }
+    }
+    return '未知成员';
+  }
+
+  String? _operationLabel(String type) => switch (type) {
+    'CORRECTION' => '纠正操作人',
+    'REVOCATION' => '撤销操作人',
+    _ => null,
+  };
 
   IconData _recordIcon(String type) => switch (type) {
     'COMPLETION' => Icons.check_circle_outline,
@@ -508,8 +791,12 @@ class TodayPage extends ConsumerWidget {
   };
 }
 
-class _RecentActivityCard extends StatelessWidget {
-  const _RecentActivityCard({required this.activity, required this.timezone});
+class RecentActivityCard extends StatelessWidget {
+  const RecentActivityCard({
+    required this.activity,
+    required this.timezone,
+    super.key,
+  });
   final RecentActivity activity;
   final String timezone;
 
@@ -518,8 +805,11 @@ class _RecentActivityCard extends StatelessWidget {
     final actor = activity.actor?.nickname ?? '系统';
     final action = switch (activity.action) {
       'CARE_TASK_COMPLETED' => '完成了一项照护任务',
+      'CARE_TASK_OVERRIDDEN' => '修改了本次任务',
+      'CARE_TASK_CANCELED' => '取消了本次任务',
       'CARE_RECORD_REVOKED' => '撤销了一条完成记录',
       'CARE_RECORD_CORRECTED' => '纠正了一条完成记录',
+      'CARE_TASK_EXTRA_EXECUTION_RECORDED' => '记录了一次额外执行',
       'CARE_PLAN_CREATED' => '创建了任务计划',
       'CARE_PLAN_UPDATED' => '修改了任务计划',
       'INVITATION_ACCEPTED' => '加入了家庭',
@@ -598,6 +888,7 @@ class TodayTaskCard extends StatelessWidget {
     required this.timezone,
     required this.onPressed,
     this.onSkip,
+    this.onManage,
     super.key,
   });
 
@@ -605,6 +896,7 @@ class TodayTaskCard extends StatelessWidget {
   final String timezone;
   final VoidCallback onPressed;
   final VoidCallback? onSkip;
+  final ValueChanged<bool>? onManage;
 
   @override
   Widget build(BuildContext context) {
@@ -621,7 +913,9 @@ class TodayTaskCard extends StatelessWidget {
       _ => '全体成员均可完成',
     };
     final subtitle = completed && task.latestRecord != null
-        ? '${task.latestRecord!.actor.nickname} · ${formatHouseholdTime(task.latestRecord!.performedAt, timezone)}'
+        ? '${task.latestRecord!.type == 'EXTRA_EXECUTION' ? '额外执行 · ' : ''}'
+              '${task.latestRecord!.actor.nickname} · '
+              '${formatHouseholdTime(task.latestRecord!.performedAt, timezone)}'
         : '${task.pet.name} · ${formatHouseholdTime(task.scheduledStartAt, timezone)}–${formatHouseholdTime(task.scheduledEndAt, timezone)}\n$responsibility';
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -695,9 +989,16 @@ class TodayTaskCard extends StatelessWidget {
                       tooltip: '更多任务操作',
                       onSelected: (value) {
                         if (value == 'skip') onSkip!();
+                        if (value == 'move' || value == 'cancel') {
+                          onManage?.call(value == 'cancel');
+                        }
                       },
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(value: 'skip', child: Text('跳过本次')),
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(value: 'skip', child: Text('跳过本次')),
+                        if (onManage != null && !task.pendingSync) ...const [
+                          PopupMenuItem(value: 'move', child: Text('调整本次时间')),
+                          PopupMenuItem(value: 'cancel', child: Text('取消本次任务')),
+                        ],
                       ],
                     ),
                 ],

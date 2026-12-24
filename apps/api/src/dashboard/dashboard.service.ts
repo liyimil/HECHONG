@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { CareTaskStatus, MembershipStatus, PrismaService } from '@hepet/database';
+import { CareRecordType, CareTaskStatus, MembershipStatus, PrismaService } from '@hepet/database';
 import { DateTime } from 'luxon';
 import type { TimelineQueryDto } from './dto/timeline-query.dto';
 import type { TodayQueryDto } from './dto/today-query.dto';
@@ -18,7 +18,7 @@ export class DashboardService {
   ) {}
 
   async today(userId: string, householdId: string, query: TodayQueryDto) {
-    await this.requireMembership(userId, householdId);
+    const role = await this.requireMembership(userId, householdId);
     const timezone = query.timezone ?? 'Asia/Shanghai';
     const localNow = DateTime.now().setZone(timezone);
     if (!localNow.isValid) throw new ConflictException('Timezone is invalid');
@@ -29,7 +29,7 @@ export class DashboardService {
     const from = day.toUTC().toJSDate();
     const to = day.plus({ days: 1 }).toUTC().toJSDate();
     const now = new Date();
-    const [pets, tasks, recentAudit] = await Promise.all([
+    const [pets, tasks, primaryRecords, recentAudit] = await Promise.all([
       this.prisma.pet.findMany({
         where: { householdId, deletedAt: null },
         orderBy: { createdAt: 'asc' },
@@ -53,12 +53,28 @@ export class DashboardService {
           },
         },
       }),
+      this.prisma.careRecord.findMany({
+        where: {
+          validity: 'VALID',
+          type: { in: [CareRecordType.COMPLETION, CareRecordType.CORRECTION] },
+          task: {
+            householdId,
+            scheduledStartAt: { gte: from, lt: to },
+            ...(query.petId ? { petId: query.petId } : {}),
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        include: { actor: { select: { id: true, nickname: true } } },
+      }),
       this.prisma.auditLog.findFirst({
         where: { householdId },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: { actor: { select: { id: true, nickname: true } } },
       }),
     ]);
+    const primaryRecordsByTaskId = new Map(
+      primaryRecords.map((record) => [record.taskId, record] as const),
+    );
     const items = tasks.map((task) => {
       const displayStatus = this.displayStatus(
         task.status,
@@ -67,6 +83,7 @@ export class DashboardService {
         now,
       );
       const record = task.records[0];
+      const primaryRecord = primaryRecordsByTaskId.get(task.id);
       return {
         id: task.id,
         version: task.version,
@@ -89,12 +106,21 @@ export class DashboardService {
               actor: record.actor,
             }
           : null,
+        primaryRecord: primaryRecord
+          ? {
+              id: primaryRecord.id,
+              type: primaryRecord.type,
+              performedAt: primaryRecord.performedAt,
+              actor: primaryRecord.actor,
+            }
+          : null,
       };
     });
     const eligible = items.filter((item) => item.status !== CareTaskStatus.CANCELED);
     const completed = eligible.filter((item) => item.status === CareTaskStatus.COMPLETED).length;
     return {
       householdId,
+      canManageTasks: role === 'CREATOR' || role === 'ADMIN',
       date: day.toISODate(),
       timezone,
       generatedAt: now,
@@ -218,12 +244,13 @@ export class DashboardService {
     }
   }
 
-  private async requireMembership(userId: string, householdId: string): Promise<void> {
+  private async requireMembership(userId: string, householdId: string) {
     const membership = await this.prisma.membership.findFirst({
       where: { userId, householdId, status: MembershipStatus.ACTIVE },
-      select: { id: true },
+      select: { role: true },
     });
     if (!membership) throw new NotFoundException('Household does not exist or is not visible');
+    return membership.role;
   }
 
   private displayStatus(status: CareTaskStatus, startsAt: Date, endsAt: Date, now: Date): string {

@@ -29,12 +29,19 @@ function notificationWith(status: CareTaskStatus) {
 }
 
 describe('NotificationDeliveryService', () => {
-  it('rechecks terminal task state immediately before send and cancels stale work', async () => {
+  it.each([
+    [CareTaskStatus.COMPLETED, 'TASK_TERMINAL'],
+    [CareTaskStatus.ACTIVE, 'TASK_VERSION_CHANGED'],
+  ] as const)('rejects stale reminders for %s tasks before send', async (status, code) => {
     const send = jest.fn();
     const notificationUpdate = jest.fn().mockResolvedValue({});
     const transaction = {
       notification: {
-        findUnique: jest.fn().mockResolvedValue(notificationWith(CareTaskStatus.COMPLETED)),
+        findUnique: jest.fn().mockResolvedValue({
+          ...notificationWith(status),
+          task: { ...notificationWith(status).task, version: 2 },
+          payload: { taskVersion: 1 },
+        }),
         update: notificationUpdate,
       },
     };
@@ -55,7 +62,7 @@ describe('NotificationDeliveryService', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           status: NotificationStatus.CANCELED,
-          lastErrorCode: 'TASK_TERMINAL',
+          lastErrorCode: code,
         }),
       }),
     );

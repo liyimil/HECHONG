@@ -74,6 +74,7 @@ class TodayTask {
     this.assigneeCount = 0,
     this.assignee,
     this.latestRecord,
+    this.primaryRecord,
     this.pendingSync = false,
   });
   final String id;
@@ -92,6 +93,7 @@ class TodayTask {
   final int assigneeCount;
   final PersonSummary? assignee;
   final LatestRecordSummary? latestRecord;
+  final LatestRecordSummary? primaryRecord;
   @JsonKey(includeFromJson: false, includeToJson: false)
   final bool pendingSync;
 
@@ -100,6 +102,7 @@ class TodayTask {
     String? status,
     String? displayStatus,
     LatestRecordSummary? latestRecord,
+    LatestRecordSummary? primaryRecord,
     bool? pendingSync,
   }) => TodayTask(
     id: id,
@@ -116,11 +119,20 @@ class TodayTask {
     assigneeCount: assigneeCount,
     assignee: assignee,
     latestRecord: latestRecord ?? this.latestRecord,
+    primaryRecord: primaryRecord ?? this.primaryRecord,
     pendingSync: pendingSync ?? this.pendingSync,
   );
 
-  factory TodayTask.fromJson(Map<String, dynamic> json) =>
-      _$TodayTaskFromJson(json);
+  factory TodayTask.fromJson(Map<String, dynamic> json) {
+    final task = _$TodayTaskFromJson(json);
+    final latestRecord = task.latestRecord;
+    if (task.primaryRecord == null &&
+        latestRecord != null &&
+        const ['COMPLETION', 'CORRECTION'].contains(latestRecord.type)) {
+      return task.copyWith(primaryRecord: latestRecord);
+    }
+    return task;
+  }
   Map<String, dynamic> toJson() => _$TodayTaskToJson(this);
 }
 
@@ -177,6 +189,7 @@ class RecentActivity {
 class TodayData {
   const TodayData({
     required this.householdId,
+    this.canManageTasks = false,
     required this.date,
     required this.timezone,
     required this.generatedAt,
@@ -189,6 +202,7 @@ class TodayData {
     this.recentActivity,
   });
   final String householdId;
+  final bool canManageTasks;
   final String date;
   final String timezone;
   final DateTime generatedAt;
@@ -209,6 +223,7 @@ class TodayData {
     List<OfflineConflict>? offlineConflicts,
   }) => TodayData(
     householdId: householdId,
+    canManageTasks: canManageTasks,
     date: date,
     timezone: timezone,
     generatedAt: generatedAt,

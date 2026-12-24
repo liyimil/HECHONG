@@ -87,10 +87,36 @@ void main() {
 
     await tester.tap(find.byTooltip('更多任务操作'));
     await tester.pumpAndSettle();
+    expect(find.text('调整本次时间'), findsNothing);
+    expect(find.text('取消本次任务'), findsNothing);
     await tester.tap(find.text('跳过本次'));
     await tester.pumpAndSettle();
 
     expect(skipped, isTrue);
+  });
+
+  testWidgets('管理菜单区分本次改期与取消', (tester) async {
+    final choices = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TodayTaskCard(
+            task: task(),
+            timezone: 'Asia/Shanghai',
+            onPressed: () {},
+            onSkip: () {},
+            onManage: choices.add,
+          ),
+        ),
+      ),
+    );
+    for (final label in ['调整本次时间', '取消本次任务']) {
+      await tester.tap(find.byTooltip('更多任务操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(choices, [false, true]);
   });
 
   testWidgets('终态任务不再显示跳过入口', (tester) async {

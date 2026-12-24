@@ -18,18 +18,41 @@ final todayControllerProvider =
 
 class TodayController extends AsyncNotifier<TodayData> {
   String? _petId;
+  TodayData? _lastData;
+  int _refreshGeneration = 0;
 
   @override
   Future<TodayData> build() async {
     final session = await ref.watch(sessionProvider.future);
     final householdId = session?.householdId;
     if (householdId == null) throw StateError('尚未选择家庭');
-    return ref.read(todayRepositoryProvider).load(householdId, petId: _petId);
+    final data = await ref
+        .read(todayRepositoryProvider)
+        .load(householdId, petId: _petId);
+    _lastData = data;
+    return data;
   }
 
   Future<void> refresh() async {
+    final generation = ++_refreshGeneration;
     state = const AsyncLoading<TodayData>();
-    state = await AsyncValue.guard(build);
+    final session = await ref.read(sessionProvider.future);
+    final householdId = session?.householdId;
+    final result = householdId == null
+        ? AsyncError<TodayData>(StateError('尚未选择家庭'), StackTrace.current)
+        : await AsyncValue.guard(
+            () => ref
+                .read(todayRepositoryProvider)
+                .load(householdId, petId: _petId),
+          );
+    if (!ref.mounted || generation != _refreshGeneration) return;
+    if (result.value case final value?) {
+      final merged = _mergeNewerTasks(value, _lastData);
+      _lastData = merged;
+      state = AsyncData(merged);
+    } else {
+      state = result;
+    }
   }
 
   Future<void> selectPet(String? petId) async {
@@ -53,6 +76,8 @@ class TodayController extends AsyncNotifier<TodayData> {
       _replaceTask(
         optimistic.copyWith(
           version: result.taskVersion,
+          latestRecord: result.latestRecord,
+          primaryRecord: result.latestRecord,
           pendingSync: result.queued,
         ),
       );
@@ -100,6 +125,33 @@ class TodayController extends AsyncNotifier<TodayData> {
     await refresh();
   }
 
+  Future<void> updateOccurrence(
+    TodayTask task, {
+    required bool cancel,
+    DateTime? start,
+  }) async {
+    final current = state.value;
+    if (current == null ||
+        !current.canManageTasks ||
+        !current.tasks.any(
+          (t) => t.id == task.id && t.version == task.version && !t.pendingSync,
+        )) {
+      throw const ApiException('TASK_NOT_EDITABLE', '任务状态已变化，请刷新后重试');
+    }
+    try {
+      await ref
+          .read(todayRepositoryProvider)
+          .updateOccurrence(
+            current.householdId,
+            task,
+            cancel: cancel,
+            start: start,
+          );
+    } finally {
+      if (ref.mounted) await refresh();
+    }
+  }
+
   Future<void> skip(TodayTask task, {required String reasonCode}) async {
     final householdId = state.requireValue.householdId;
     await ref
@@ -128,6 +180,26 @@ class TodayController extends AsyncNotifier<TodayData> {
     await refresh();
   }
 
+  Future<void> correctCompletionTime(
+    TodayTask task, {
+    required DateTime performedAt,
+  }) async {
+    final householdId = state.requireValue.householdId;
+    final result = await ref
+        .read(todayRepositoryProvider)
+        .correctCompletionTime(householdId, task, performedAt: performedAt);
+    _replaceTask(
+      task.copyWith(
+        version: result.taskVersion,
+        status: 'COMPLETED',
+        displayStatus: 'COMPLETED',
+        latestRecord: result.latestRecord,
+        primaryRecord: result.latestRecord,
+        pendingSync: false,
+      ),
+    );
+  }
+
   Future<void> undo(TodayTask original, CompletionResult completion) async {
     final householdId = state.requireValue.householdId;
     await ref
@@ -149,22 +221,77 @@ class TodayController extends AsyncNotifier<TodayData> {
   }
 
   void _replaceTask(TodayTask replacement) {
-    final current = state.requireValue;
-    final tasks = current.tasks
-        .map((task) => task.id == replacement.id ? replacement : task)
-        .toList();
+    if (!ref.mounted) return;
+    final current = state.value ?? _lastData;
+    if (current == null) return;
+    final tasks = current.tasks.map((task) {
+      if (task.id != replacement.id || task.version > replacement.version) {
+        return task;
+      }
+      return TodayTask(
+        id: task.id,
+        version: replacement.version,
+        name: task.name,
+        taskType: task.taskType,
+        riskLevel: task.riskLevel,
+        status: replacement.status,
+        displayStatus: replacement.displayStatus,
+        scheduledStartAt: task.scheduledStartAt,
+        scheduledEndAt: task.scheduledEndAt,
+        pet: task.pet,
+        assignmentMode: task.assignmentMode,
+        assigneeCount: task.assigneeCount,
+        assignee: task.assignee,
+        latestRecord: replacement.latestRecord,
+        primaryRecord: replacement.primaryRecord,
+        pendingSync: replacement.pendingSync,
+      );
+    }).toList();
     final completed = tasks.where((task) => task.status == 'COMPLETED').length;
-    state = AsyncData(
-      current.copyWith(
-        tasks: tasks,
-        urgentTasks: tasks
-            .where((task) => ['ACTIVE', 'OVERDUE'].contains(task.displayStatus))
-            .toList(),
-        progress: TodayProgress(
-          completed: completed,
-          total: tasks.length,
-          ratio: tasks.isEmpty ? 0 : completed / tasks.length,
-        ),
+    final total = tasks.where((task) => task.status != 'CANCELED').length;
+    final next = current.copyWith(
+      tasks: tasks,
+      urgentTasks: tasks
+          .where((task) => ['ACTIVE', 'OVERDUE'].contains(task.displayStatus))
+          .toList(),
+      progress: TodayProgress(
+        completed: completed,
+        total: total,
+        ratio: total == 0 ? 0 : completed / total,
+      ),
+    );
+    _lastData = next;
+    if (!state.isLoading || _petId == current.selectedPetId) {
+      state = AsyncData(next);
+    }
+  }
+
+  TodayData _mergeNewerTasks(TodayData refreshed, TodayData? local) {
+    if (local == null || local.selectedPetId != refreshed.selectedPetId) {
+      return refreshed;
+    }
+    final localById = {for (final task in local.tasks) task.id: task};
+    var mergedAny = false;
+    final tasks = refreshed.tasks.map((task) {
+      final localTask = localById[task.id];
+      if (localTask == null || localTask.version <= task.version) return task;
+      mergedAny = true;
+      return localTask;
+    }).toList();
+    if (!mergedAny) return refreshed;
+    final eligible = tasks.where((task) => task.status != 'CANCELED').toList();
+    final completed = eligible
+        .where((task) => task.status == 'COMPLETED')
+        .length;
+    return refreshed.copyWith(
+      tasks: tasks,
+      urgentTasks: tasks
+          .where((task) => ['ACTIVE', 'OVERDUE'].contains(task.displayStatus))
+          .toList(),
+      progress: TodayProgress(
+        completed: completed,
+        total: eligible.length,
+        ratio: eligible.isEmpty ? 0 : completed / eligible.length,
       ),
     );
   }

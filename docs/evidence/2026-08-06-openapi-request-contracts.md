@@ -5,17 +5,17 @@
 - 修复前`docs/openapi.json`包含39个DTO schema，但39个全部是无字段的空对象。
 - API改用Nest CLI标准TypeScript编译器和`@nestjs/swagger`插件后，生成文件包含41个非空DTO schema。
 - 生成器现在会主动拒绝任何空的`*Dto` schema，CI既有OpenAPI差异检查因此同时成为契约完整性门禁。
-- 当前OpenAPI有65个HTTP操作；按HTTP方法和规范化路径对照Flutter源码，客户端消费52个，剩余13个。
+- 当前OpenAPI有65个HTTP操作；2026-08-07按HTTP方法和规范化路径对照Flutter源码，客户端消费53个，剩余12个。
 
 ## 请求Schema抽查
 
 | DTO | 已生成约束 |
 | --- | --- |
-| `CorrectCareRecordDto` | 5个必填字段、UUID、任务版本下限、原因和来源枚举 |
+| `CorrectCareRecordDto` | 5个必填字段、UUID、任务版本下限、原因和来源枚举；可选`performedByUserId`为UUID，描述明确其在`WRONG_ACTOR`时条件必填且必须为当前家庭活跃成员 |
 | `CreateCarePlanDto` | UUID、名称长度、任务/风险/周期枚举、时间格式、提醒范围、星期数组约束 |
 | `CreateAnalyticsEventDto` | 事件/平台枚举、应用版本格式、嵌套白名单属性DTO |
 
-本机执行`npm run check`通过：API 35个suite中的33个执行成功、2个数据库集成suite按环境条件跳过，共84项通过、3项跳过；Worker 7个suite/20项通过。使用CI测试变量重新运行OpenAPI生成成功，41个DTO schema中空对象数量为0。
+2026-08-07在当前工作树执行`npm run check`通过：API 36个suite中33个执行成功、3个数据库集成suite按环境条件跳过，共91项通过、4项跳过、95项总计。使用CI测试变量重新运行OpenAPI生成成功，操作数为65、schema数为41、空DTO数为0；相对基线仅新增预期的`performedByUserId`契约，再次生成后零差异。
 
 ## Flutter未消费操作
 
@@ -24,17 +24,16 @@
 - `GET /v1/health`
 - `PUT /v1/internal/feature-flags/{key}`
 
-仍需按产品流程决定或补齐的11个客户端候选操作：
+仍需按产品流程决定或补齐的10个客户端候选操作：
 
 - 任务实例：列表、单次覆盖/取消
-- 照护记录：纠正
 - 权益：家庭权益查询
 - 用药：列表、创建不可变新版本
 - 邀请：撤销未使用邀请
 - 附件：上传意图、上传完成、签名下载
 - 可观测性：客户端错误上报
 
-计划列表/更新与任务跳过已经被Flutter消费，因此2026-07-22证据中的旧端点组成不再适用；总数仍为13只是新增消费与复审分类后的巧合。
+计划列表/更新、任务跳过与照护记录纠正已经被Flutter消费，因此2026-07-22证据中的旧端点组成不再适用；当前剩余12个操作，其中2个明确不应由移动端消费，10个仍是客户端候选。
 
 ## 边界
 

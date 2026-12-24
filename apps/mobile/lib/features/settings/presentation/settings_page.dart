@@ -16,6 +16,7 @@ import '../../auth/auth_providers.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/data/external_auth_client.dart';
 import '../../household/data/household_repository.dart';
+import 'active_invitations_page.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -428,12 +429,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         Card(
           child: Column(
             children: [
-              ListTile(
-                leading: const Icon(Icons.person_add_alt_1),
-                title: const Text('邀请家庭成员'),
-                subtitle: const Text('生成 24 小时有效的家庭码'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: busy ? null : invite,
+              FutureBuilder<List<HouseholdMember>>(
+                future: members,
+                builder: (context, snapshot) {
+                  final userId = ref.watch(sessionProvider).value?.userId;
+                  final manager = snapshot.data?.any(
+                    (member) =>
+                        member.userId == userId &&
+                        const ['CREATOR', 'ADMIN'].contains(member.role),
+                  );
+                  if (manager != true) return const SizedBox.shrink();
+                  return Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.person_add_alt_1),
+                        title: const Text('邀请家庭成员'),
+                        subtitle: const Text('生成 24 小时有效的家庭码'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: busy ? null : invite,
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.link_outlined),
+                        title: const Text('管理有效邀请'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: busy
+                            ? null
+                            : () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const ActiveInvitationsPage(),
+                                ),
+                              ),
+                      ),
+                    ],
+                  );
+                },
               ),
               SwitchListTile(
                 secondary: const Icon(Icons.notifications_outlined),

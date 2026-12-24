@@ -3,6 +3,23 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/api/api_client.dart';
 
+class ActiveInvitation {
+  ActiveInvitation.fromJson(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      creator = (data['createdBy'] as Map)['nickname'] as String? ?? '家庭成员',
+      role = data['role'] as String,
+      createdAt = DateTime.parse(data['createdAt'] as String),
+      expiresAt = DateTime.parse(data['expiresAt'] as String),
+      remaining = (data['maxUses'] as int) - (data['usedCount'] as int);
+
+  final String id;
+  final String creator;
+  final String role;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+  final int remaining;
+}
+
 class HouseholdSummary {
   const HouseholdSummary({
     required this.id,
@@ -391,6 +408,29 @@ class HouseholdRepository {
       },
     );
     return response.data!;
+  }
+
+  Future<List<ActiveInvitation>> activeInvitations(String householdId) async {
+    final response = await _api.dio.get<List<dynamic>>(
+      '/households/$householdId/invitations',
+    );
+    return response.data!
+        .cast<Map<String, dynamic>>()
+        .map(ActiveInvitation.fromJson)
+        .toList();
+  }
+
+  Future<void> revokeInvitation(String householdId, String invitationId) async {
+    final path = '/households/$householdId/invitations/$invitationId/revoke';
+    await _api.dio.post<Map<String, dynamic>>(
+      path,
+      data: {
+        'requestId': const Uuid().v5(
+          Namespace.url.value,
+          'https://hepet.app$path',
+        ),
+      },
+    );
   }
 
   Future<Map<String, dynamic>> previewInvitation({

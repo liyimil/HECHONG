@@ -134,13 +134,21 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
         },
       });
       if (!notification || notification.status !== NotificationStatus.SCHEDULED) return null;
-      if (notification.task && terminalTaskStatuses.includes(notification.task.status)) {
+      const payload = notification.payload;
+      const version =
+        payload && typeof payload === 'object' && !Array.isArray(payload)
+          ? payload.taskVersion
+          : undefined;
+      const stale =
+        notification.task && typeof version === 'number' && version !== notification.task.version;
+      const terminal = notification.task && terminalTaskStatuses.includes(notification.task.status);
+      if (terminal || stale) {
         await transaction.notification.update({
           where: { id: notification.id },
           data: {
             status: NotificationStatus.CANCELED,
             canceledAt: now,
-            lastErrorCode: 'TASK_TERMINAL',
+            lastErrorCode: terminal ? 'TASK_TERMINAL' : 'TASK_VERSION_CHANGED',
           },
         });
         return null;

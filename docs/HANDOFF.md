@@ -1,10 +1,20 @@
 # 和宠 MVP——AI 完整交接文档
 
-更新时间：2026-08-05
+更新时间：2026-12-24
 
 仓库：`C:\Users\asus\Desktop\github\和宠`
 
 交接对象：下一位继续实施、验证和发布“和宠”MVP的AI或工程师
+
+### 2026-12-24 单次任务调整
+
+家庭创建者和管理员从今日任务的“更多任务操作”选择“调整本次时间”或“取消本次任务”。时间选择限当天未来时刻，按家庭时区换算并保留窗口时长。客户端按任务、版本和目标时间生成幂等键。服务端仅接受无记录且仍可执行的实例。
+
+部署时协调 API 和 Worker 停写后应用 `20261224030000_task_original_slot`，再启动新版进程。原始计划时间从首次改期审计回填，新增唯一索引用于阻止滚动生成重建旧时段。若旧库存在重复原时段，迁移会回滚，需逐条核对历史任务和记录。当前验证覆盖独立空库迁移和真实 HTTP 改期、重试、去重与取消。PostgreSQL 临时表演练验证两次改期后回填最初时段、普通任务保留原时间、重复原时段触发唯一约束。实际存量库仍需部署前核对。
+
+Worker 每 20 秒扫描近期变更，每 6 小时全量重建提醒。改期和取消在同一事务中撤销旧待发通知。新提醒携带任务版本，投递和稍后提醒都会核对版本。版本校验覆盖新版调度器生成的通知。
+
+本机本轮检查发现 Android Studio 和 JDK 可用，原 Android SDK 路径缺少平台工具及许可证记录。SDK 管理器可读取 API 36 安装清单。下文 Android 构建和模拟器结果均为历史证据，本轮新增操作待设备验证。
 
 当前结论：**代码候选版已完成大量本机自动化验证，但尚未满足公开测试/发布的全部外部门禁。**
 
@@ -130,7 +140,7 @@ JPush / APNs / Android厂商通道
   - `144f2d6 docs: update handoff after baseline commit`
   - `c4d450b ci: build database package before integration tests`
   - `3c248eb ci: build all internal API packages`
-- Git远端已配置并推送；PR [#1](https://github.com/liyimil/HECHONG/pull/1)在提交`4f17984`上的`pull_request`运行[#31060694287](https://github.com/liyimil/HECHONG/actions/runs/31060694287)中Node、Android和iOS三项全绿。
+- Git远端已配置并推送；已提交基线中，PR [#1](https://github.com/liyimil/HECHONG/pull/1)在提交`4f17984`上的`pull_request`运行[#31060694287](https://github.com/liyimil/HECHONG/actions/runs/31060694287)中Node、Android和iOS三项全绿。本轮照护记录纠正变更目前只有本机验证，尚无对应Hosted CI证据。
 - `main`已启用严格Required Checks：`node`、`flutter-android`、`flutter-ios`；管理员同样受保护，强推和分支删除已禁用。
 
 ### 3.2 G1 账号、家庭、宠物
@@ -150,24 +160,25 @@ JPush / APNs / Android厂商通道
 - CarePlan/CareTask/CareRecord、风险等级、负责人模式和时区模型。
 - 日固定、时间窗口、周、月、单次、结束日期；未来14天生成。
 - 月底、闰年、幂等生成，修改/暂停/恢复只重建未来未触碰任务；Flutter计划管理页已消费列表与更新端点。
-- 完成、跳过、撤销、纠正和额外执行；版本、审计、ChangeEvent和Outbox同事务。
+- 完成、跳过、撤销、纠正和额外执行；版本、审计、ChangeEvent和Outbox同事务。Flutter今日页已消费纠正端点，可按家庭时区纠正完成时间并保留原记录与原执行人；纠正管理员单独记入审计。
 - 服务端幂等键`(user_id, request_id)`和任务实例唯一约束。
 - 高风险任务条件更新和数据库部分唯一索引；没有通用`force=true`绕过口。
 
 ### 3.4 G3 移动端今日和时间线
 
 - 四Tab：今日、时间线、宠物、我的。
-- 今日聚合、宠物筛选、进度、紧急任务、最近动态、任务责任与状态图文。
-- 一键乐观完成、5秒撤销、执行人/时间、风险分级重复提示。
+- 今日聚合、宠物筛选、进度、紧急任务、最近动态、任务责任与状态图文；`latestRecord`保留最新执行语义，`primaryRecord`单独驱动纠正/撤销。
+- 一键乐观完成、5秒撤销、执行人/时间、风险分级重复提示；“原记录有误”可选择纠正完成时间或撤销原完成记录。
 - 时间线稳定游标和30天/永久历史权益显示。
 - 计划配置UI支持模板、日/周/月/单次、时间窗口、负责人和提醒偏移；今日页可进入管理页编辑并暂停/恢复现有计划。
-- Drift缓存最近7天、持久离线队列、加载/错误/空状态。
+- Drift缓存最近7天、持久离线队列、加载/错误/空状态；最新执行与主完成记录分别持久化，断网仍保留额外执行；缓存和控制器均以任务版本单调合并，过期刷新/响应不会降级较新状态。
 - 系统深色/高对比主题、44pt点击区、Semantics和大字体测试。
 - 真机100ms反馈、双端读屏和对比度仍需人工设备验收。
 
 ### 3.5 G4 家庭协作和同步
 
 - 邀请使用高熵Token和HMAC摘要；六位码、24小时过期、使用次数和限流。
+  - 部署新版 API 前应用 `20261224040000_redact_invitation_replays`，清除旧邀请创建请求幂等缓存中的明文令牌和邀请码。旧请求重放返回 410，需要用新请求创建邀请；迁移不会撤销已发出的邀请。新请求通过随机 nonce 和服务端密钥重建凭据。
 - 邀请预览只返回家庭名、宠物公开信息和角色；二维码仅编码邀请链接。
 - 创建者、管理员、成员、只读角色；成员改角色、移除后立即拒绝新请求。
 - 全体、单人、多人候选、主备负责人。
@@ -225,12 +236,12 @@ JPush / APNs / Android厂商通道
 
 ### 3.10 G9 质量和封测准备
 
-- Android 15 AOSP ATD执行2条Flutter集成测试，覆盖：
-  - 登录后创建家庭、宠物、首条计划；今日页进度0/1→完成后1/1；生成邀请二维码/家庭码；
+- Flutter核心流程共有2条集成测试；既有提交曾在Android 15 AOSP ATD通过，2026-08-07扩展纠正流程后在Android 16/API 36模拟器再次2/2通过，覆盖：
+  - 登录后创建家庭、宠物、首条计划；今日页进度0/1→完成后1/1；把昨日错误完成时间纠正为家庭今天，任务仍保持完成；生成邀请二维码/家庭码；
   - 受邀用户预览家庭/宠物、接受邀请并进入今日页。
 - 集成测试发现并修复邀请AlertDialog中`QrImageView` intrinsic layout崩溃，二维码固定为180×180。
 - 新增真实PostgreSQL的API纵向HTTP集成测试，覆盖两账号短信登录、家庭、宠物、计划、今日、幂等完成、时间线、邀请预览/加入、ChangeEvent增量同步、任务跳过、记录撤销/纠正、CSV导出和成员移除；截至2026-07-26全量为35 suites / 87 tests pass。
-- Worker测试增强：新增通知投递重试/幂等（3项）、删除处理器账号/家庭/阻塞/幂等（3项）、对象清理S3删除/容错/未配置/幂等（4项）、数据保留边界（2项），共7 suite / 20 tests。
+- Worker测试增强：新增通知投递重试/幂等（3项）、删除处理器账号/家庭/阻塞/幂等（3项）、对象清理S3删除/容错/未配置/幂等（4项）、数据保留边界（2项），共7 suite / 22 tests。
 - Sync快照修复：`snapshot()`中careTask的records查询增加`take: 50`上限并按`createdAt`降序，防止44天窗口内无界记录加载。
 - k6脚本、封测招募/指引/反馈工具包、审核清单和产品验证SQL已准备。
 - Android厂商真机、iOS设备、弱网、staging性能、审核材料和30户14天真实测试仍未执行。
@@ -273,18 +284,20 @@ JPush / APNs / Android厂商通道
 
 ## 5. 当前自动化证据
 
-最后一次本机验证（Node全量2026-07-26；Flutter与Android构建2026-08-05）：
+2026-12-24复验 Node、PostgreSQL 和 Flutter。Android 模拟器记录来自 2026-08-07，Debug APK 构建记录来自 2026-08-05。
 
 | 检查 | 结果 |
 | --- | --- |
-| `RUN_DATABASE_INTEGRATION=1 npm run check` | 通过 |
-| API Jest | 35个suite / 87项测试通过；包含真实PostgreSQL并发与纵向HTTP测试（含skip/revoke/correct/export/member-removal场景）、sync快照记录上限、阿里云短信适配器及MetricsService测试 |
-| Worker Jest | 7个suite / 20项测试通过；含通知投递重试/幂等、删除处理器账号/家庭/阻塞/幂等、对象清理S3删除/容错/未配置/幂等、数据保留边界测试 |
+| `RUN_DATABASE_INTEGRATION=1 npm run check` | 2026-12-24独立PostgreSQL 17.10全量通过 |
+| `npm run check` | 格式、lint、类型、测试与构建通过 |
+| API Jest | 36个套件共96项通过，含真实数据库并发和 HTTP 单次任务改期与取消 |
+| PostgreSQL本轮定向 | 双真实事务同`requestId`纠正竞态`1/1`通过，只产生1套record/idempotency/change/audit/outbox；真实AppModule HTTP纵向流程`1/1`通过 |
+| Worker Jest | 7个suite / 22项测试通过；含通知投递重试/幂等、删除处理器账号/家庭/阻塞/幂等、对象清理S3删除/容错/未配置/幂等、数据保留边界测试 |
 | Node格式/lint/typecheck/build | 全部通过 |
-| Flutter analyze | 0问题（此前使用固定Flutter 3.44.6执行） |
-| Flutter test | 18项通过，覆盖家庭时区、跳过入口/终态保护、WebSocket关闭、计划响应解析/版本保护、暂停/恢复入口和窄屏2倍字体布局 |
-| Android `integration_test` | Android 15 AOSP ATD上2项通过 |
-| PostgreSQL迁移 | 17.10空库执行3个迁移；32张public表；Schema最新；含复合索引优化 |
+| Flutter analyze | 2026-12-24使用固定Flutter 3.44.6执行，0问题 |
+| Flutter test | 37/37通过；覆盖纠正请求/幂等键、审计操作人、主记录/额外执行在线及离线分离、刷新/筛选/版本竞态、Drift单调写入、家庭时区及v1→v2缓存迁移 |
+| Android `integration_test` | Android 16/API 36模拟器2/2通过；第一条覆盖完成后纠正时间，HTTP响应由测试假后端提供 |
+| PostgreSQL迁移 | 17.10空库执行5个迁移；32张public表；Schema最新；含复合索引优化 |
 | PostgreSQL测试清理 | users/households/tasks/records/idempotency/outbox/challenges均恢复为0 |
 | API/Worker依赖冒烟 | 连接PostgreSQL 17和隔离Redis DB15；健康、401、BullMQ初始化通过 |
 | Redis冒烟清理 | DB15当前0键 |
@@ -303,6 +316,7 @@ JPush / APNs / Android厂商通道
 - [移动端计划管理与Android构建](./evidence/2026-08-05-mobile-plan-management.md)
 - [PR CI与main分支保护](./evidence/2026-08-05-pr-ci-and-branch-protection.md)
 - [OpenAPI请求契约与移动端消费复审](./evidence/2026-08-06-openapi-request-contracts.md)
+- [移动端照护记录纠正](./evidence/2026-08-07-mobile-care-record-correction.md)
 
 尚无以下证据：iOS正式签名/真机/TestFlight、真实JPush/APNs、厂商真机、StoreKit沙盒、staging性能、云PITR和真实封测。macOS Hosted Runner上的iOS无签名Debug构建已有成功证据。
 
@@ -611,8 +625,9 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 阶段C已完成的本地工作：
 - 阿里云短信适配器骨架 + 环境变量 + 工厂升级 + 单测
-- 集成测试增强：新增skip/revoke/correct/CSV导出/成员移除场景（79 tests pass）
-- OpenAPI请求契约已补齐：41个DTO schema均有字段，生成器会拒绝空DTO；复审65个操作后，Flutter消费52个，剩余13个中2个为健康/内部端点、11个为客户端候选缺口
+- HTTP集成覆盖单次时间调整、重试、取消、跳过、撤销、纠正、CSV导出和成员移除。
+- OpenAPI请求契约已补齐：41个DTO schema均有字段，生成器会拒绝空DTO；`performedByUserId`明确标注为`WRONG_ACTOR`时条件必填；复审66个操作后，Flutter消费56个，剩余10个中2个为健康/内部端点、8个为客户端候选缺口
+- Flutter今日页已落地照护记录完成时间纠正：确定性幂等键、服务端并发回查、家庭IANA时区、主记录/最新执行分离、审计操作人、控制器与Drift版本单调合并及未来时间双端拒绝均有自动化覆盖
 - 数据残留检查：确认清理逻辑完备，无遗漏
 - OpenAPI spec重新生成校验：与源码一致，无差异
 - Prisma查询审计：无N+1问题；新增2个复合索引（`care_records(taskId, validity, createdAt)` 和 `audit_logs(householdId, createdAt, id)`）覆盖today端点和时间线分页的热路径
@@ -665,6 +680,6 @@ Flutter集成测试使用真实路由、Riverpod控制器、Repository、Dio和�
 
 ## 15. 交接停止点
 
-本轮已把核心代码、Android模拟器、真实PostgreSQL并发、真实API纵向HTTP流程、运行时冒烟、备份恢复、自动测试、Git远端以及Hosted Node/Android/iOS三平台CI推进到可交接状态。
+本轮已把核心代码、Android模拟器、真实PostgreSQL并发、真实API纵向HTTP流程、运行时冒烟、备份恢复、自动测试、Git远端以及Hosted Node/Android/iOS三平台CI推进到可交接状态，并在本机补齐移动端照护记录完成时间纠正流程。
 
-完整目标仍保持活动状态。托管PR CI和分支保护已闭环；下一步进入staging与平台配置，依赖云资源、平台账号、正式签名和真实设备。取得这些输入后应按第12节继续，而不是重写现有架构或重复自动化功能。
+完整目标仍保持活动状态。既有托管PR CI和分支保护已闭环，但本轮变更尚无Hosted CI；本地仍可继续补齐单次任务覆盖/取消等客户端候选，外部门禁则依赖staging、平台账号、正式签名和真实设备。取得这些输入后应按第12节继续，而不是重写现有架构或重复已有自动化功能。

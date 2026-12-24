@@ -43,8 +43,13 @@ class LocalTasks extends Table {
   DateTimeColumn get scheduledStartAt => dateTime()();
   DateTimeColumn get scheduledEndAt => dateTime()();
   TextColumn get latestRecordId => text().nullable()();
+  TextColumn get latestRecordType => text().nullable()();
   TextColumn get actorName => text().nullable()();
   DateTimeColumn get performedAt => dateTime().nullable()();
+  TextColumn get primaryRecordId => text().nullable()();
+  TextColumn get primaryRecordType => text().nullable()();
+  TextColumn get primaryActorName => text().nullable()();
+  DateTimeColumn get primaryPerformedAt => dateTime().nullable()();
   BoolColumn get pendingSync => boolean().withDefault(const Constant(false))();
   DateTimeColumn get cachedAt => dateTime()();
 
@@ -114,7 +119,20 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) {
+        await migrator.addColumn(localTasks, localTasks.latestRecordType);
+        await migrator.addColumn(localTasks, localTasks.primaryRecordId);
+        await migrator.addColumn(localTasks, localTasks.primaryRecordType);
+        await migrator.addColumn(localTasks, localTasks.primaryActorName);
+        await migrator.addColumn(localTasks, localTasks.primaryPerformedAt);
+      }
+    },
+  );
 
   Future<List<LocalTask>> cachedTasks(String householdId, {String? petId}) {
     final query = select(localTasks)

@@ -14,12 +14,26 @@ class CompletionResult {
     required this.requestId,
     required this.taskVersion,
     this.recordId,
+    this.latestRecord,
     this.queued = false,
   });
   final String requestId;
   final int taskVersion;
   final String? recordId;
+  final LatestRecordSummary? latestRecord;
   final bool queued;
+}
+
+class CorrectionResult {
+  const CorrectionResult({
+    required this.requestId,
+    required this.taskVersion,
+    required this.latestRecord,
+  });
+
+  final String requestId;
+  final int taskVersion;
+  final LatestRecordSummary latestRecord;
 }
 
 class TodayRepository {
@@ -36,7 +50,10 @@ class TodayRepository {
       );
       final data = TodayData.fromJson(response.data!);
       await _cache(data);
-      return data.copyWith(offlineConflicts: await _conflicts(householdId));
+      final reconciled = await _preferNewerCachedTasks(data);
+      return reconciled.copyWith(
+        offlineConflicts: await _conflicts(householdId),
+      );
     } catch (error) {
       final cached = await _fromCache(householdId, petId: petId);
       if (cached != null) return cached;
@@ -61,24 +78,42 @@ class TodayRepository {
       final data = response.data!;
       final taskData = data['task']! as Map<String, dynamic>;
       final recordData = data['record']! as Map<String, dynamic>;
-      await (_database.update(
-        _database.localTasks,
-      )..where((row) => row.id.equals(task.id))).write(
-        LocalTasksCompanion(
-          status: const Value('COMPLETED'),
-          displayStatus: const Value('COMPLETED'),
-          version: Value(taskData['version'] as int),
-          latestRecordId: Value(recordData['id'] as String),
-          performedAt: Value(
-            DateTime.parse(recordData['performedAt'] as String),
-          ),
-          pendingSync: const Value(false),
+      final taskVersion = taskData['version'] as int;
+      final latestRecord = LatestRecordSummary(
+        id: recordData['id'] as String,
+        type: 'COMPLETION',
+        performedAt: DateTime.parse(recordData['performedAt'] as String),
+        actor: PersonSummary(
+          id: recordData['actorUserId'] as String,
+          nickname: '我',
         ),
       );
+      await (_database.update(_database.localTasks)..where(
+            (row) =>
+                row.id.equals(task.id) &
+                row.version.isSmallerOrEqualValue(taskVersion),
+          ))
+          .write(
+            LocalTasksCompanion(
+              status: const Value('COMPLETED'),
+              displayStatus: const Value('COMPLETED'),
+              version: Value(taskVersion),
+              latestRecordId: Value(recordData['id'] as String),
+              latestRecordType: Value(latestRecord.type),
+              actorName: Value(latestRecord.actor.nickname),
+              performedAt: Value(latestRecord.performedAt),
+              primaryRecordId: Value(latestRecord.id),
+              primaryRecordType: Value(latestRecord.type),
+              primaryActorName: Value(latestRecord.actor.nickname),
+              primaryPerformedAt: Value(latestRecord.performedAt),
+              pendingSync: const Value(false),
+            ),
+          );
       return CompletionResult(
         requestId: requestId,
-        taskVersion: taskData['version'] as int,
+        taskVersion: taskVersion,
         recordId: recordData['id'] as String,
+        latestRecord: latestRecord,
       );
     } catch (error) {
       final apiError = _api.mapError(error);
@@ -96,20 +131,76 @@ class TodayRepository {
               createdAt: performedAt,
             ),
           );
-      await (_database.update(
-        _database.localTasks,
-      )..where((row) => row.id.equals(task.id))).write(
-        const LocalTasksCompanion(
-          status: Value('COMPLETED'),
-          displayStatus: Value('COMPLETED'),
-          pendingSync: Value(true),
-        ),
-      );
+      await (_database.update(_database.localTasks)..where(
+            (row) =>
+                row.id.equals(task.id) &
+                row.version.isSmallerOrEqualValue(task.version),
+          ))
+          .write(
+            const LocalTasksCompanion(
+              status: Value('COMPLETED'),
+              displayStatus: Value('COMPLETED'),
+              pendingSync: Value(true),
+            ),
+          );
       return CompletionResult(
         requestId: requestId,
         taskVersion: task.version,
         queued: true,
       );
+    }
+  }
+
+  Future<void> updateOccurrence(
+    String householdId,
+    TodayTask task, {
+    required bool cancel,
+    DateTime? start,
+  }) async {
+    if (cancel == (start != null)) throw ArgumentError('请选择改期或取消');
+    final utc = start?.toUtc();
+    final duration = task.scheduledEndAt.difference(task.scheduledStartAt);
+    final requestId = const Uuid().v5(
+      Namespace.url.value,
+      'https://hepet.app/idempotency/occurrence/$householdId/${task.id}/${task.version}/${utc?.toIso8601String() ?? "cancel"}',
+    );
+    try {
+      final response = await _api.dio.patch<Map<String, dynamic>>(
+        '/households/$householdId/care-tasks/${task.id}',
+        data: {
+          'requestId': requestId,
+          'expectedVersion': task.version,
+          if (cancel) 'cancel': true,
+          if (utc != null) ...{
+            'scheduledStartAt': utc.toIso8601String(),
+            'scheduledEndAt': utc.add(duration).toIso8601String(),
+          },
+        },
+      );
+      final updated = response.data!['task'] as Map<String, dynamic>;
+      final version = updated['version'] as int;
+      final status = updated['status'] as String;
+      await (_database.update(_database.localTasks)..where(
+            (row) =>
+                row.id.equals(task.id) &
+                row.version.isSmallerThanValue(version) &
+                row.pendingSync.equals(false),
+          ))
+          .write(
+            LocalTasksCompanion(
+              version: Value(version),
+              status: Value(status),
+              displayStatus: Value(status),
+              scheduledStartAt: Value(
+                DateTime.parse(updated['scheduledStartAt'] as String),
+              ),
+              scheduledEndAt: Value(
+                DateTime.parse(updated['scheduledEndAt'] as String),
+              ),
+            ),
+          );
+    } catch (error) {
+      throw _api.mapError(error);
     }
   }
 
@@ -186,9 +277,8 @@ class TodayRepository {
   }
 
   Future<void> revokeCompletion(String householdId, TodayTask task) async {
-    final record = task.latestRecord;
-    if (record == null ||
-        !const ['COMPLETION', 'CORRECTION'].contains(record.type)) {
+    final record = _primaryRecordFor(task);
+    if (record == null) {
       throw const ApiException(
         'PRIMARY_RECORD_REQUIRED',
         '当前展示的不是原始完成记录，请先查看审计记录并刷新任务。',
@@ -202,6 +292,77 @@ class TodayRepository {
           'expectedTaskVersion': task.version,
           'reasonCode': 'NOT_PERFORMED',
         },
+      );
+    } catch (error) {
+      throw _api.mapError(error);
+    }
+  }
+
+  Future<CorrectionResult> correctCompletionTime(
+    String householdId,
+    TodayTask task, {
+    required DateTime performedAt,
+  }) async {
+    final record = _primaryRecordFor(task);
+    if (record == null) {
+      throw const ApiException(
+        'PRIMARY_RECORD_REQUIRED',
+        '当前展示的不是有效完成记录，请先查看审计记录并刷新任务。',
+      );
+    }
+    final performedAtUtc = performedAt.toUtc();
+    final requestId = const Uuid().v5(
+      Namespace.url.value,
+      'https://hepet.app/idempotency/care-record-correction/'
+      '$householdId/${record.id}/${task.version}/'
+      '${performedAtUtc.toIso8601String()}/WRONG_TIME',
+    );
+    try {
+      final response = await _api.dio.post<Map<String, dynamic>>(
+        '/households/$householdId/care-records/${record.id}/correct',
+        data: {
+          'requestId': requestId,
+          'expectedTaskVersion': task.version,
+          'performedAt': performedAtUtc.toIso8601String(),
+          'reasonCode': 'WRONG_TIME',
+          'source': 'APP',
+        },
+      );
+      final data = response.data!;
+      final taskData = data['task']! as Map<String, dynamic>;
+      final recordData = data['appendedRecord']! as Map<String, dynamic>;
+      final taskVersion = taskData['version'] as int;
+      final latestRecord = LatestRecordSummary(
+        id: recordData['id'] as String,
+        type: recordData['type'] as String,
+        performedAt: DateTime.parse(recordData['performedAt'] as String),
+        actor: record.actor,
+      );
+      await (_database.update(_database.localTasks)..where(
+            (row) =>
+                row.id.equals(task.id) &
+                row.version.isSmallerOrEqualValue(taskVersion),
+          ))
+          .write(
+            LocalTasksCompanion(
+              status: const Value('COMPLETED'),
+              displayStatus: const Value('COMPLETED'),
+              version: Value(taskVersion),
+              latestRecordId: Value(latestRecord.id),
+              latestRecordType: Value(latestRecord.type),
+              actorName: Value(latestRecord.actor.nickname),
+              performedAt: Value(latestRecord.performedAt),
+              primaryRecordId: Value(latestRecord.id),
+              primaryRecordType: Value(latestRecord.type),
+              primaryActorName: Value(latestRecord.actor.nickname),
+              primaryPerformedAt: Value(latestRecord.performedAt),
+              pendingSync: const Value(false),
+            ),
+          );
+      return CorrectionResult(
+        requestId: requestId,
+        taskVersion: taskVersion,
+        latestRecord: latestRecord,
       );
     } catch (error) {
       throw _api.mapError(error);
@@ -253,15 +414,30 @@ class TodayRepository {
           final data = response.data!;
           final taskData = data['task']! as Map<String, dynamic>;
           final recordData = data['record']! as Map<String, dynamic>;
-          await (_database.update(
-            _database.localTasks,
-          )..where((row) => row.id.equals(mutation.resourceId))).write(
-            LocalTasksCompanion(
-              version: Value(taskData['version'] as int),
-              latestRecordId: Value(recordData['id'] as String),
-              pendingSync: const Value(false),
-            ),
-          );
+          final taskVersion = taskData['version'] as int;
+          await (_database.update(_database.localTasks)..where(
+                (row) =>
+                    row.id.equals(mutation.resourceId) &
+                    row.version.isSmallerOrEqualValue(taskVersion),
+              ))
+              .write(
+                LocalTasksCompanion(
+                  version: Value(taskVersion),
+                  latestRecordId: Value(recordData['id'] as String),
+                  latestRecordType: const Value('COMPLETION'),
+                  actorName: const Value('我'),
+                  performedAt: Value(
+                    DateTime.parse(recordData['performedAt'] as String),
+                  ),
+                  primaryRecordId: Value(recordData['id'] as String),
+                  primaryRecordType: const Value('COMPLETION'),
+                  primaryActorName: const Value('我'),
+                  primaryPerformedAt: Value(
+                    DateTime.parse(recordData['performedAt'] as String),
+                  ),
+                  pendingSync: const Value(false),
+                ),
+              );
         }
         await (_database.update(
           _database.localMutations,
@@ -324,6 +500,15 @@ class TodayRepository {
           ),
         ))
         .go();
+    final storedTasks = await (_database.select(
+      _database.localTasks,
+    )..where((row) => row.householdId.equals(data.householdId))).get();
+    final storedVersions = {
+      for (final task in storedTasks) task.id: task.version,
+    };
+    final cacheableTasks = data.tasks
+        .where((task) => task.version >= (storedVersions[task.id] ?? 0))
+        .toList();
     await _database.batch((batch) {
       batch.insertAllOnConflictUpdate(
         _database.localPets,
@@ -342,31 +527,67 @@ class TodayRepository {
       );
       batch.insertAllOnConflictUpdate(
         _database.localTasks,
-        data.tasks
-            .map(
-              (task) => LocalTasksCompanion.insert(
-                id: task.id,
-                householdId: data.householdId,
-                petId: task.pet.id,
-                petName: task.pet.name,
-                name: task.name,
-                taskType: task.taskType,
-                riskLevel: task.riskLevel,
-                status: task.status,
-                displayStatus: task.displayStatus,
-                version: task.version,
-                scheduledStartAt: task.scheduledStartAt,
-                scheduledEndAt: task.scheduledEndAt,
-                latestRecordId: Value(task.latestRecord?.id),
-                actorName: Value(task.latestRecord?.actor.nickname),
-                performedAt: Value(task.latestRecord?.performedAt),
-                cachedAt: now,
-              ),
-            )
-            .toList(),
+        cacheableTasks.map((task) {
+          final latestRecord = task.latestRecord;
+          final primaryRecord = _primaryRecordFor(task);
+          return LocalTasksCompanion.insert(
+            id: task.id,
+            householdId: data.householdId,
+            petId: task.pet.id,
+            petName: task.pet.name,
+            name: task.name,
+            taskType: task.taskType,
+            riskLevel: task.riskLevel,
+            status: task.status,
+            displayStatus: task.displayStatus,
+            version: task.version,
+            scheduledStartAt: task.scheduledStartAt,
+            scheduledEndAt: task.scheduledEndAt,
+            latestRecordId: Value(latestRecord?.id),
+            latestRecordType: Value(latestRecord?.type),
+            actorName: Value(latestRecord?.actor.nickname),
+            performedAt: Value(latestRecord?.performedAt),
+            primaryRecordId: Value(primaryRecord?.id),
+            primaryRecordType: Value(primaryRecord?.type),
+            primaryActorName: Value(primaryRecord?.actor.nickname),
+            primaryPerformedAt: Value(primaryRecord?.performedAt),
+            cachedAt: now,
+          );
+        }).toList(),
       );
     });
   });
+
+  Future<TodayData> _preferNewerCachedTasks(TodayData data) async {
+    final cached = await _database.cachedTasks(
+      data.householdId,
+      petId: data.selectedPetId,
+    );
+    final cachedById = {for (final task in cached) task.id: task};
+    var replaced = false;
+    final tasks = data.tasks.map((task) {
+      final local = cachedById[task.id];
+      if (local == null || local.version <= task.version) return task;
+      replaced = true;
+      return _taskFromLocal(local);
+    }).toList();
+    if (!replaced) return data;
+    final eligible = tasks.where((task) => task.status != 'CANCELED').toList();
+    final completed = eligible
+        .where((task) => task.status == 'COMPLETED')
+        .length;
+    return data.copyWith(
+      tasks: tasks,
+      urgentTasks: tasks
+          .where((task) => ['ACTIVE', 'OVERDUE'].contains(task.displayStatus))
+          .toList(),
+      progress: TodayProgress(
+        completed: completed,
+        total: eligible.length,
+        ratio: eligible.isEmpty ? 0 : completed / eligible.length,
+      ),
+    );
+  }
 
   Future<TodayData?> _fromCache(String householdId, {String? petId}) async {
     final tasks = await _database.cachedTasks(householdId, petId: petId);
@@ -375,6 +596,7 @@ class TodayRepository {
       _database.localPets,
     )..where((row) => row.householdId.equals(householdId))).get();
     final models = tasks.map(_taskFromLocal).toList();
+    final total = models.where((task) => task.status != 'CANCELED').length;
     final completed = models.where((task) => task.status == 'COMPLETED').length;
     return TodayData(
       householdId: householdId,
@@ -396,8 +618,8 @@ class TodayRepository {
       selectedPetId: petId,
       progress: TodayProgress(
         completed: completed,
-        total: models.length,
-        ratio: completed / models.length,
+        total: total,
+        ratio: total == 0 ? 0 : completed / total,
       ),
       urgentTasks: models
           .where((task) => ['ACTIVE', 'OVERDUE'].contains(task.displayStatus))
@@ -406,42 +628,96 @@ class TodayRepository {
     );
   }
 
-  TodayTask _taskFromLocal(LocalTask task) => TodayTask(
-    id: task.id,
-    version: task.version,
-    name: task.name,
-    taskType: task.taskType,
-    riskLevel: task.riskLevel,
-    status: task.status,
-    displayStatus: task.displayStatus,
-    scheduledStartAt: task.scheduledStartAt,
-    scheduledEndAt: task.scheduledEndAt,
-    pet: TaskPetSummary(id: task.petId, name: task.petName),
-    assignmentMode: 'EVERYONE',
-    assigneeCount: 0,
-    latestRecord: task.latestRecordId == null || task.performedAt == null
-        ? null
-        : LatestRecordSummary(
-            id: task.latestRecordId!,
-            type: 'COMPLETION',
-            performedAt: task.performedAt!,
-            actor: PersonSummary(id: '', nickname: task.actorName ?? '家庭成员'),
-          ),
-    pendingSync: task.pendingSync,
-  );
+  TodayTask _taskFromLocal(LocalTask task) {
+    final latestRecord = _localRecord(
+      id: task.latestRecordId,
+      type:
+          task.latestRecordType ??
+          (task.latestRecordId != null && task.performedAt != null
+              ? 'COMPLETION'
+              : null),
+      actorName: task.actorName,
+      performedAt: task.performedAt,
+    );
+    final cachedPrimaryRecord = _localRecord(
+      id: task.primaryRecordId,
+      type: task.primaryRecordType,
+      actorName: task.primaryActorName,
+      performedAt: task.primaryPerformedAt,
+    );
+    final primaryRecord =
+        cachedPrimaryRecord ??
+        (latestRecord != null &&
+                const ['COMPLETION', 'CORRECTION'].contains(latestRecord.type)
+            ? latestRecord
+            : null);
+    return TodayTask(
+      id: task.id,
+      version: task.version,
+      name: task.name,
+      taskType: task.taskType,
+      riskLevel: task.riskLevel,
+      status: task.status,
+      displayStatus: task.displayStatus,
+      scheduledStartAt: task.scheduledStartAt,
+      scheduledEndAt: task.scheduledEndAt,
+      pet: TaskPetSummary(id: task.petId, name: task.petName),
+      assignmentMode: 'EVERYONE',
+      assigneeCount: 0,
+      latestRecord: latestRecord,
+      primaryRecord: primaryRecord,
+      pendingSync: task.pendingSync,
+    );
+  }
 
-  Future<void> _restoreTask(TodayTask task) =>
-      (_database.update(
-        _database.localTasks,
-      )..where((row) => row.id.equals(task.id))).write(
-        LocalTasksCompanion(
-          status: Value(task.status),
-          displayStatus: Value(task.displayStatus),
-          version: Value(task.version),
-          latestRecordId: Value(task.latestRecord?.id),
-          performedAt: Value(task.latestRecord?.performedAt),
-          actorName: Value(task.latestRecord?.actor.nickname),
-          pendingSync: const Value(false),
-        ),
-      );
+  Future<void> _restoreTask(TodayTask task) {
+    final primaryRecord = _primaryRecordFor(task);
+    return (_database.update(_database.localTasks)..where(
+          (row) =>
+              row.id.equals(task.id) &
+              row.version.isSmallerOrEqualValue(task.version),
+        ))
+        .write(
+          LocalTasksCompanion(
+            status: Value(task.status),
+            displayStatus: Value(task.displayStatus),
+            version: Value(task.version),
+            latestRecordId: Value(task.latestRecord?.id),
+            latestRecordType: Value(task.latestRecord?.type),
+            performedAt: Value(task.latestRecord?.performedAt),
+            actorName: Value(task.latestRecord?.actor.nickname),
+            primaryRecordId: Value(primaryRecord?.id),
+            primaryRecordType: Value(primaryRecord?.type),
+            primaryPerformedAt: Value(primaryRecord?.performedAt),
+            primaryActorName: Value(primaryRecord?.actor.nickname),
+            pendingSync: const Value(false),
+          ),
+        );
+  }
+
+  LatestRecordSummary? _localRecord({
+    required String? id,
+    required String? type,
+    required String? actorName,
+    required DateTime? performedAt,
+  }) {
+    if (id == null || type == null || performedAt == null) return null;
+    return LatestRecordSummary(
+      id: id,
+      type: type,
+      performedAt: performedAt,
+      actor: PersonSummary(id: '', nickname: actorName ?? '家庭成员'),
+    );
+  }
+
+  LatestRecordSummary? _primaryRecordFor(TodayTask task) {
+    final primary = task.primaryRecord;
+    if (primary != null) return primary;
+    final latest = task.latestRecord;
+    if (latest != null &&
+        const ['COMPLETION', 'CORRECTION'].contains(latest.type)) {
+      return latest;
+    }
+    return null;
+  }
 }

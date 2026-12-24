@@ -373,6 +373,13 @@ export class CareTasksService {
         throw new ConflictException('Task start must be earlier than task end');
       }
 
+      const editedAt = new Date();
+      const status = input.cancel
+        ? CareTaskStatus.CANCELED
+        : this.displayStatus(
+            { status: CareTaskStatus.SCHEDULED, scheduledStartAt, scheduledEndAt },
+            editedAt,
+          );
       const updated = await transaction.careTask.updateMany({
         where: {
           id: taskId,
@@ -392,8 +399,8 @@ export class CareTasksService {
             : {}),
           scheduledStartAt,
           scheduledEndAt,
-          ...(input.cancel ? { status: CareTaskStatus.CANCELED } : {}),
-          manuallyEditedAt: new Date(),
+          status,
+          manuallyEditedAt: editedAt,
           version: { increment: 1 },
         },
       });
@@ -405,9 +412,7 @@ export class CareTasksService {
       }
 
       const task = await transaction.careTask.findUniqueOrThrow({ where: { id: taskId } });
-      if (input.cancel) {
-        await this.cancelPendingNotifications(transaction, taskId, new Date());
-      }
+      await this.cancelPendingNotifications(transaction, taskId, editedAt);
       const sequence = await this.nextHouseholdSequence(transaction, householdId);
       const action = input.cancel ? 'CARE_TASK_CANCELED' : 'CARE_TASK_OVERRIDDEN';
       await this.writeTaskMutationEvents(transaction, {
@@ -562,6 +567,7 @@ export class CareTasksService {
         ],
       },
       orderBy: { createdAt: 'asc' },
+      include: { actor: { select: { id: true, nickname: true, avatarUrl: true } } },
     });
     return { task, auditLogs };
   }

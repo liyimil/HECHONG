@@ -10,6 +10,7 @@ import {
 } from '@hepet/database';
 
 const schedulerIntervalMs = 6 * 60 * 60 * 1000;
+const changePollMs = 20_000;
 const administratorRoles: MembershipRole[] = [MembershipRole.CREATOR, MembershipRole.ADMIN];
 
 @Injectable()
@@ -17,12 +18,18 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
   private readonly logger = new Logger(NotificationSchedulerService.name);
   private timer?: NodeJS.Timeout;
   private running = false;
+  private lastScan?: number;
+  private lastFullScan?: number;
 
   constructor(private readonly prisma: PrismaService) {}
 
   async onModuleInit(): Promise<void> {
     await this.rebuild();
-    this.timer = setInterval(() => void this.rebuild(), schedulerIntervalMs);
+    this.timer = setInterval(() => {
+      void this.rebuild(new Date(), true).catch((error: Error) =>
+        this.logger.error('Reminder refresh failed', error.name),
+      );
+    }, changePollMs);
     this.timer.unref();
     this.logger.log('Notification scheduler is ready');
   }
@@ -31,10 +38,14 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
     if (this.timer) clearInterval(this.timer);
   }
 
-  async rebuild(now = new Date()): Promise<number> {
+  async rebuild(now = new Date(), incremental = false): Promise<number> {
     if (this.running) return 0;
     this.running = true;
     try {
+      const full =
+        !incremental ||
+        !this.lastFullScan ||
+        now.getTime() - this.lastFullScan >= schedulerIntervalMs;
       const horizon = new Date(now.getTime() + 24 * 60 * 60 * 1000);
       const recent = new Date(now.getTime() - 24 * 60 * 60 * 1000);
       const tasks = await this.prisma.careTask.findMany({
@@ -42,6 +53,9 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
           status: {
             in: [CareTaskStatus.SCHEDULED, CareTaskStatus.ACTIVE, CareTaskStatus.OVERDUE],
           },
+          ...(full || !this.lastScan
+            ? {}
+            : { updatedAt: { gte: new Date(this.lastScan - changePollMs) } }),
           scheduledStartAt: { lt: horizon },
           scheduledEndAt: { gte: recent },
         },
@@ -77,6 +91,7 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
           householdId: string;
           petId: string;
           taskId: string;
+          taskVersion: number;
           taskType: string;
           riskLevel: string;
           notificationType: NotificationType;
@@ -120,6 +135,7 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
         ];
         for (const schedule of schedules) {
           if (schedule.at < recent || schedule.at > horizon) continue;
+          if (task.manuallyEditedAt && schedule.at < task.manuallyEditedAt) continue;
           for (const recipientUserId of new Set(schedule.recipients)) {
             rows.push({
               householdId: task.householdId,
@@ -134,6 +150,7 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
                 householdId: task.householdId,
                 petId: task.petId,
                 taskId: task.id,
+                taskVersion: task.version,
                 taskType: task.taskType,
                 riskLevel: task.riskLevel,
                 notificationType: schedule.type,
@@ -142,11 +159,15 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
           }
         }
       }
-      if (rows.length === 0) return 0;
-      const result = await this.prisma.notification.createMany({
-        data: rows,
-        skipDuplicates: true,
-      });
+      const result =
+        rows.length === 0
+          ? { count: 0 }
+          : await this.prisma.notification.createMany({
+              data: rows,
+              skipDuplicates: true,
+            });
+      this.lastScan = now.getTime();
+      if (full) this.lastFullScan = this.lastScan;
       return result.count;
     } finally {
       this.running = false;

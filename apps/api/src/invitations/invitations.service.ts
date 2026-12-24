@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -12,7 +12,7 @@ import { parseEnvironment } from '../config/environment';
 import type { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import type { CreateInvitationDto } from './dto/create-invitation.dto';
 import type { PreviewInvitationDto } from './dto/preview-invitation.dto';
-import { generateFamilyCode, generateInvitationToken, invitationDigest } from './invitation.crypto';
+import { invitationCredentials, invitationDigest } from './invitation.crypto';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 
 type JsonResponse = Prisma.InputJsonObject;
@@ -27,9 +27,33 @@ export class InvitationsService {
     private readonly entitlements: EntitlementsService,
   ) {}
 
-  async create(userId: string, householdId: string, input: CreateInvitationDto) {
-    const token = generateInvitationToken();
-    const code = generateFamilyCode();
+  async list(userId: string, householdId: string) {
+    await this.requireManager(this.prisma, userId, householdId);
+    return this.prisma.invitation.findMany({
+      where: {
+        householdId,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+        usedCount: { lt: this.prisma.invitation.fields.maxUses },
+      },
+      select: {
+        id: true,
+        role: true,
+        createdAt: true,
+        expiresAt: true,
+        usedCount: true,
+        maxUses: true,
+        createdBy: { select: { nickname: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
+  async create(
+    userId: string,
+    householdId: string,
+    input: CreateInvitationDto,
+  ): Promise<JsonResponse> {
     const requestHash = this.requestHash('CREATE', householdId, input);
     return this.prisma.$transaction(async (transaction) => {
       const actor = await this.requireManager(transaction, userId, householdId);
@@ -39,19 +63,35 @@ export class InvitationsService {
         input.requestId,
         requestHash,
       );
-      if (prior) return prior;
+      if (prior) {
+        const { nonce, ...metadata } = prior;
+        if (typeof nonce !== 'string') throw new GoneException('Please create a new invitation');
+        return { ...metadata, ...invitationCredentials(this.secret, nonce) };
+      }
 
       if (input.role === 'ADMIN' && actor.role !== MembershipRole.CREATOR) {
         throw new ForbiddenException('Only the household creator can invite an administrator');
       }
       const expiresAt = new Date(Date.now() + (input.expiresInHours ?? 24) * 60 * 60 * 1000);
+      let nonce = randomUUID();
+      let credentials = invitationCredentials(this.secret, nonce);
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const existing = await transaction.invitation.findUnique({
+          where: { codeHash: invitationDigest(this.secret, credentials.code) },
+          select: { id: true },
+        });
+        if (!existing) break;
+        if (attempt === 7) throw new ConflictException('Please retry invitation creation');
+        nonce = randomUUID();
+        credentials = invitationCredentials(this.secret, nonce);
+      }
       const invitation = await transaction.invitation.create({
         data: {
           householdId,
           createdByUserId: userId,
           role: MembershipRole[input.role],
-          tokenHash: invitationDigest(this.secret, token),
-          codeHash: invitationDigest(this.secret, code),
+          tokenHash: invitationDigest(this.secret, credentials.token),
+          codeHash: invitationDigest(this.secret, credentials.code),
           expiresAt,
           maxUses: input.maxUses ?? 1,
         },
@@ -72,14 +112,15 @@ export class InvitationsService {
       });
       const response: JsonResponse = {
         id: invitation.id,
-        token,
-        code,
         role: invitation.role,
         expiresAt: invitation.expiresAt.toISOString(),
         maxUses: invitation.maxUses,
       };
-      await this.savePrior(transaction, userId, input.requestId, requestHash, response);
-      return response;
+      await this.savePrior(transaction, userId, input.requestId, requestHash, {
+        ...response,
+        nonce,
+      });
+      return { ...response, ...credentials };
     });
   }
 
@@ -184,15 +225,28 @@ export class InvitationsService {
       await this.requireManager(transaction, userId, householdId);
       const prior = await this.findPrior<JsonResponse>(transaction, userId, requestId, requestHash);
       if (prior) return prior;
-      const invitation = await transaction.invitation.findFirst({
-        where: { id: invitationId, householdId },
-      });
-      if (!invitation) throw new NotFoundException('Invitation does not exist');
-      const revokedAt = invitation.revokedAt ?? new Date();
-      await transaction.invitation.update({
-        where: { id: invitationId },
+      const revokedAt = new Date();
+      const changed = await transaction.invitation.updateMany({
+        where: { id: invitationId, householdId, revokedAt: null },
         data: { revokedAt },
       });
+      if (changed.count === 0) {
+        const existing = await transaction.invitation.findFirst({
+          where: { id: invitationId, householdId },
+          select: { revokedAt: true },
+        });
+        if (!existing?.revokedAt) throw new NotFoundException('Invitation does not exist');
+        const replay = await this.findPrior<JsonResponse>(
+          transaction,
+          userId,
+          requestId,
+          requestHash,
+        );
+        if (replay) return replay;
+        const result = { id: invitationId, revokedAt: existing.revokedAt.toISOString() };
+        await this.savePrior(transaction, userId, requestId, requestHash, result);
+        return result;
+      }
       const sequence = await this.nextSequence(transaction, householdId);
       await this.writeChange(transaction, {
         userId,

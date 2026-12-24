@@ -40,8 +40,8 @@ describe('WorkerService task projection', () => {
 
     await expect(worker.projectTasks(new Date('2026-07-18T01:00:00.000Z'))).resolves.toBe(14);
     expect(createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
-    expect(updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: CareTaskStatus.ACTIVE }) }),
-    );
+    for (const status of [CareTaskStatus.ACTIVE, CareTaskStatus.OVERDUE]) {
+      expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status } }));
+    }
   });
 });

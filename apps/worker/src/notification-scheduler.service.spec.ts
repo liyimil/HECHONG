@@ -9,6 +9,58 @@ import {
 import { NotificationSchedulerService } from './notification-scheduler.service';
 
 describe('NotificationSchedulerService', () => {
+  it('picks up a move on the next poll and excludes elapsed reminders', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 'task',
+          householdId: 'home',
+          petId: 'pet',
+          version: 4,
+          assignmentMode: TaskAssignmentMode.EVERYONE,
+          assigneeUserIds: [],
+          scheduledStartAt: new Date('2026-07-18T08:00:00Z'),
+          scheduledEndAt: new Date('2026-07-18T09:00:00Z'),
+          manuallyEditedAt: new Date('2026-07-18T07:59:05Z'),
+          plan: { reminderRule: {} },
+        },
+      ]);
+    const createMany = jest.fn().mockResolvedValue({ count: 2 });
+    const scheduler = new NotificationSchedulerService({
+      careTask: { findMany },
+      membership: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { householdId: 'home', userId: 'user', role: MembershipRole.MEMBER },
+          ]),
+      },
+      notification: { createMany },
+    } as unknown as PrismaService);
+    await scheduler.rebuild(new Date('2026-07-18T07:59:00Z'));
+    await scheduler.rebuild(new Date('2026-07-18T07:59:20Z'), true);
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ updatedAt: { gte: new Date('2026-07-18T07:58:40Z') } }),
+      }),
+    );
+    expect(createMany).toHaveBeenCalledWith({
+      skipDuplicates: true,
+      data: [
+        expect.objectContaining({
+          type: 'DUE',
+          payload: expect.objectContaining({ taskVersion: 4 }),
+        }),
+        expect.objectContaining({
+          type: 'OVERDUE',
+          payload: expect.objectContaining({ taskVersion: 4 }),
+        }),
+      ],
+    });
+  });
+
   it('routes normal reminders to the primary and escalation to backup plus administrators', async () => {
     const primary = '11111111-1111-4111-8111-111111111111';
     const backup = '22222222-2222-4222-8222-222222222222';

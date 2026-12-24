@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaService } from '@hepet/database';
+import { Prisma, PrismaService } from '@hepet/database';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { SMS_PROVIDER } from '../src/auth/auth.constants';
@@ -211,6 +211,57 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
     aggregateIds.push(plan.id);
     expect(plan.generatedTaskCount).toBeGreaterThanOrEqual(1);
 
+    if (!prisma) throw new Error('Database unavailable');
+    const future = await prisma.careTask.findFirstOrThrow({
+      where: { planId: plan.id },
+      orderBy: { scheduledStartAt: 'desc' },
+    });
+    aggregateIds.push(future.id);
+    const reminder = await prisma.notification.create({
+      data: {
+        householdId: household.id,
+        taskId: future.id,
+        recipientUserId: creator.userId,
+        type: 'DUE',
+        scheduledAt: future.scheduledStartAt,
+        dedupeKey: randomUUID(),
+        payload: {},
+      },
+    });
+    const taskPath = `/v1/households/${household.id}/care-tasks/${future.id}`;
+    const change = {
+      requestId: randomUUID(),
+      expectedVersion: future.version,
+      scheduledStartAt: new Date(future.scheduledStartAt.getTime() + 600000).toISOString(),
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await request(server())
+        .patch(taskPath)
+        .set('authorization', `Bearer ${creator.accessToken}`)
+        .send(change)
+        .expect(200);
+    }
+    expect(
+      await prisma.notification.findUniqueOrThrow({ where: { id: reminder.id } }),
+    ).toMatchObject({ status: 'CANCELED' });
+    const moved = await prisma.careTask.findUniqueOrThrow({ where: { id: future.id } });
+    expect(moved.originalStartAt).toEqual(future.scheduledStartAt);
+    expect(moved.version).toBe(future.version + 1);
+    expect(moved.scheduledStartAt.toISOString()).toBe(change.scheduledStartAt);
+    const projected = await prisma.careTask.createMany({
+      data: [{ ...future, id: randomUUID(), medicationSnapshot: Prisma.DbNull }],
+      skipDuplicates: true,
+    });
+    expect(projected.count).toBe(0);
+    await request(server())
+      .patch(taskPath)
+      .set('authorization', `Bearer ${creator.accessToken}`)
+      .send({ requestId: randomUUID(), expectedVersion: moved.version, cancel: true })
+      .expect(200);
+    expect(await prisma.careTask.findUniqueOrThrow({ where: { id: future.id } })).toMatchObject({
+      status: 'CANCELED',
+    });
+
     const todayBeforeResponse = await request(server())
       .get(`/v1/households/${household.id}/today?timezone=Asia%2FShanghai`)
       .set('authorization', `Bearer ${creator.accessToken}`)
@@ -303,6 +354,61 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
     expect(JSON.stringify(preview)).not.toContain(invitation.code);
 
     const member = await login(memberPhone);
+    const invitationsPath = `/v1/households/${household.id}/invitations`;
+    const createBody = { requestId: randomUUID(), role: 'MEMBER' };
+    const createAnother = () =>
+      request(server())
+        .post(invitationsPath)
+        .set('authorization', `Bearer ${creator.accessToken}`)
+        .send(createBody)
+        .expect(201);
+    const another = bodyAs<{ id: string; token: string; code: string }>(await createAnother());
+    aggregateIds.push(another.id);
+    expect((await createAnother()).body).toEqual(another);
+    const replay = await prisma.idempotencyRequest.findFirstOrThrow({
+      where: { requestId: createBody.requestId },
+    });
+    expect(replay.responseBody).not.toHaveProperty('token');
+    expect(replay.responseBody).not.toHaveProperty('code');
+    const list = () =>
+      request(server())
+        .get(invitationsPath)
+        .set('authorization', `Bearer ${creator.accessToken}`)
+        .expect(200);
+    const active = bodyAs<Array<{ id: string }>>(await list());
+    expect(active.map((item) => item.id)).toContain(another.id);
+    for (const item of active) {
+      expect(Object.keys(item).sort()).toEqual([
+        'createdAt',
+        'createdBy',
+        'expiresAt',
+        'id',
+        'maxUses',
+        'role',
+        'usedCount',
+      ]);
+    }
+    const revokeId = randomUUID();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await request(server())
+        .post(`${invitationsPath}/${another.id}/revoke`)
+        .set('authorization', `Bearer ${creator.accessToken}`)
+        .send({ requestId: revokeId })
+        .expect(201);
+    }
+    expect(
+      await prisma.auditLog.count({
+        where: { resourceId: another.id, action: 'INVITATION_REVOKED' },
+      }),
+    ).toBe(1);
+    for (const credential of [{ code: another.code }, { token: another.token }]) {
+      await request(server()).get('/v1/invitations/preview').query(credential).expect(410);
+      await request(server())
+        .post('/v1/invitations/accept')
+        .set('authorization', `Bearer ${member.accessToken}`)
+        .send({ requestId: randomUUID(), ...credential })
+        .expect(410);
+    }
     const acceptanceResponse = await request(server())
       .post('/v1/invitations/accept')
       .set('authorization', `Bearer ${member.accessToken}`)
@@ -315,6 +421,11 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
       alreadyMember: boolean;
     }>(acceptanceResponse);
     aggregateIds.push(acceptance.membershipId);
+    expect((await list()).body).toEqual([]);
+    await request(server())
+      .get(invitationsPath)
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .expect(403);
     expect(acceptance).toMatchObject({
       householdId: household.id,
       role: 'MEMBER',
