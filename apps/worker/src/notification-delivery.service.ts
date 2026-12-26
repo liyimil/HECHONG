@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import {
   CareTaskStatus,
   CareTaskType,
+  MembershipRole,
   MembershipStatus,
   NotificationStatus,
   PrismaService,
@@ -29,7 +31,11 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
 
   async onModuleInit(): Promise<void> {
     await this.deliverDue();
-    this.timer = setInterval(() => void this.deliverDue(), deliveryIntervalMs);
+    this.timer = setInterval(() => {
+      void this.deliverDue().catch((error: Error) =>
+        this.logger.error('Notification delivery poll failed', error.name),
+      );
+    }, deliveryIntervalMs);
     this.timer.unref();
     this.logger.log('Notification delivery worker is ready');
   }
@@ -42,8 +48,14 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
     if (this.running) return 0;
     this.running = true;
     try {
+      const claimId = randomUUID();
+      await this.recoverStalled(now);
       const due = await this.prisma.notification.findMany({
-        where: { status: NotificationStatus.SCHEDULED, scheduledAt: { lte: now } },
+        where: {
+          status: NotificationStatus.SCHEDULED,
+          scheduledAt: { lte: now },
+          OR: [{ retryAt: null }, { retryAt: { lte: now } }],
+        },
         orderBy: { scheduledAt: 'asc' },
         take: 100,
         select: { id: true },
@@ -57,7 +69,7 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
         }>
       >();
       for (const candidate of due) {
-        const claimed = await this.claim(candidate.id, now);
+        const claimed = await this.claim(candidate.id, now, claimId);
         if (!claimed) continue;
         const key = claimed.mergeKey ?? `single:${claimed.notificationId}`;
         const batch = batches.get(key) ?? [];
@@ -66,8 +78,78 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
       }
 
       let sent = 0;
-      for (const batch of batches.values()) {
-        const ids = batch.map((item) => item.notificationId);
+      for (const claimed of batches.values()) {
+        // Other batches may have spent seconds in the provider. Re-read the
+        // task immediately before building this message, including merged IDs.
+        const current = await this.prisma.notification
+          .findMany({
+            where: {
+              id: { in: claimed.map((item) => item.notificationId) },
+              status: NotificationStatus.CLAIMED,
+              claimId,
+            },
+            select: { id: true, task: { select: { status: true, version: true } } },
+          })
+          .catch(async (error: Error) => {
+            // No provider call has been made. Release this batch for a fresh
+            // claim rather than leaving it in SENDING or sending unverified data.
+            await this.prisma.notification.updateMany({
+              where: {
+                id: { in: claimed.map((item) => item.notificationId) },
+                status: NotificationStatus.CLAIMED,
+                claimId,
+              },
+              data: {
+                status: NotificationStatus.SCHEDULED,
+                claimId: null,
+                lastErrorCode: 'PRE_SEND_CHECK_FAILED',
+              },
+            });
+            this.logger.warn('Pre-send check failed', error.name);
+            return null;
+          });
+        if (!current) continue;
+        const byId = new Map(current.map((row) => [row.id, row]));
+        const eligible = claimed.filter((item) => {
+          const row = byId.get(item.notificationId);
+          if (!row) return false;
+          if (!item.message.data.taskId) return true;
+          return (
+            !!row.task &&
+            !terminalTaskStatuses.includes(row.task.status) &&
+            String(row.task.version) === item.message.data.taskVersion
+          );
+        });
+        const canceled = claimed.filter((item) => !eligible.includes(item));
+        if (canceled.length > 0) {
+          await this.prisma.notification.updateMany({
+            where: {
+              id: { in: canceled.map((item) => item.notificationId) },
+              status: NotificationStatus.CLAIMED,
+              claimId,
+            },
+            data: {
+              status: NotificationStatus.CANCELED,
+              claimId: null,
+              canceledAt: new Date(),
+              lastErrorCode: 'TASK_CHANGED_BEFORE_SEND',
+            },
+          });
+        }
+        if (!eligible.length) continue;
+        // A prior worker may resume after its claim expired. Only the current
+        // owner can cross the provider boundary, even for a partial batch.
+        const started = await this.prisma.notification.updateManyAndReturn({
+          where: {
+            id: { in: eligible.map((item) => item.notificationId) },
+            status: NotificationStatus.CLAIMED,
+            claimId,
+          },
+          data: { status: NotificationStatus.SENDING, attempts: { increment: 1 } },
+          select: { id: true },
+        });
+        const ids = started.map((row) => row.id);
+        const batch = eligible.filter((item) => ids.includes(item.notificationId));
         const first = batch[0];
         if (!first) continue;
         const message =
@@ -83,25 +165,33 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
               };
         try {
           await this.pushProvider.send(message);
-          await this.prisma.notification.updateMany({
-            where: { id: { in: ids }, status: NotificationStatus.SENDING },
-            data: { status: NotificationStatus.SENT, sentAt: new Date(), lastErrorCode: null },
-          });
-          sent += batch.length;
         } catch (error) {
           const retry = batch.every((item) => item.attempts < 5);
           await this.prisma.notification.updateMany({
-            where: { id: { in: ids }, status: NotificationStatus.SENDING },
+            where: { id: { in: ids }, status: NotificationStatus.SENDING, claimId },
             data: {
+              claimId: null,
               status: retry ? NotificationStatus.SCHEDULED : NotificationStatus.FAILED,
-              ...(retry ? { scheduledAt: new Date(Date.now() + 60_000) } : {}),
+              retryAt: retry ? new Date(Date.now() + 60_000) : null,
               lastErrorCode: 'PROVIDER_ERROR',
             },
           });
           this.logger.error(`Push delivery failed for ${batch.length} notification(s)`, {
             exceptionName: error instanceof Error ? error.name : 'UnknownException',
           });
+          continue;
         }
+        // A failed receipt write is not a failed provider call.
+        await this.prisma.notification.updateMany({
+          where: { id: { in: ids }, status: NotificationStatus.SENDING, claimId },
+          data: {
+            status: NotificationStatus.SENT,
+            claimId: null,
+            sentAt: new Date(),
+            lastErrorCode: null,
+          },
+        });
+        sent += batch.length;
       }
       return sent;
     } finally {
@@ -109,9 +199,22 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
     }
   }
 
+  private async recoverStalled(now: Date): Promise<void> {
+    const expired = { lt: new Date(now.getTime() - 60_000) };
+    await this.prisma.notification.updateMany({
+      where: { status: NotificationStatus.CLAIMED, updatedAt: expired },
+      data: { status: NotificationStatus.SCHEDULED, claimId: null, lastErrorCode: 'CLAIM_EXPIRED' },
+    });
+    await this.prisma.notification.updateMany({
+      where: { status: NotificationStatus.SENDING, updatedAt: expired },
+      data: { status: NotificationStatus.FAILED, claimId: null, lastErrorCode: 'DELIVERY_UNKNOWN' },
+    });
+  }
+
   private async claim(
     notificationId: string,
     now: Date,
+    claimId: string,
   ): Promise<{
     notificationId: string;
     message: PushMessage;
@@ -158,6 +261,7 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
           userId: notification.recipientUserId,
           householdId: notification.householdId,
           status: MembershipStatus.ACTIVE,
+          ...(notification.task ? { role: { not: MembershipRole.READ_ONLY } } : {}),
         },
         select: { id: true },
       });
@@ -201,8 +305,13 @@ export class NotificationDeliveryService implements OnModuleInit, OnModuleDestro
         }
       }
       const claimed = await transaction.notification.updateMany({
-        where: { id: notification.id, status: NotificationStatus.SCHEDULED },
-        data: { status: NotificationStatus.SENDING, attempts: { increment: 1 } },
+        where: {
+          id: notification.id,
+          status: NotificationStatus.SCHEDULED,
+          scheduledAt: { lte: now },
+          OR: [{ retryAt: null }, { retryAt: { lte: now } }],
+        },
+        data: { status: NotificationStatus.CLAIMED, claimId, retryAt: null },
       });
       if (claimed.count !== 1) return null;
       const task = notification.task;

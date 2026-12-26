@@ -89,7 +89,7 @@ describe('CareTasksService', () => {
     expect(transaction.outboxEvent.create).toHaveBeenCalledTimes(1);
     expect(transaction.notification.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { taskId, status: 'SCHEDULED' },
+        where: { taskId, status: { in: ['SCHEDULED', 'CLAIMED'] } },
         data: expect.objectContaining({ status: 'CANCELED' }),
       }),
     );
@@ -126,7 +126,11 @@ describe('CareTasksService', () => {
     expect(transaction.careRecord.create).not.toHaveBeenCalled();
     expect(transaction.careRecord.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ type: CareRecordType.COMPLETION }),
+        where: {
+          taskId,
+          type: { in: [CareRecordType.COMPLETION, CareRecordType.CORRECTION] },
+          validity: 'VALID',
+        },
       }),
     );
   });
@@ -279,8 +283,8 @@ describe('CareTasksService', () => {
     });
 
     expect(transaction.notification.updateMany).toHaveBeenCalledWith({
-      where: { taskId, status: 'SCHEDULED' },
-      data: { status: 'CANCELED', canceledAt: expect.any(Date) },
+      where: { taskId, status: { in: ['SCHEDULED', 'CLAIMED'] } },
+      data: { status: 'CANCELED', canceledAt: expect.any(Date), claimId: null },
     });
     expect(transaction.careTask.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({

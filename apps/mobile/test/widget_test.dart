@@ -58,6 +58,17 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
   });
 
+  testWidgets('待同步用药不显示已完成标志', (tester) async {
+    await pumpCard(
+      tester,
+      task(status: 'COMPLETED', riskLevel: 'HIGH').copyWith(pendingSync: true),
+    );
+    expect(find.text('待同步'), findsOneWidget);
+    expect(find.text('未与家庭同步'), findsOneWidget);
+    expect(find.text('已完成'), findsNothing);
+    expect(find.byIcon(Icons.check_circle), findsNothing);
+  });
+
   testWidgets('任务卡点击区域不小于 44pt', (tester) async {
     await pumpCard(tester, task(riskLevel: 'HIGH'));
     final size = tester.getSize(find.byType(InkWell));

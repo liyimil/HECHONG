@@ -6,6 +6,33 @@ const userId = '11111111-1111-4111-8111-111111111111';
 const householdId = '22222222-2222-4222-8222-222222222222';
 
 describe('SyncService', () => {
+  it('distinguishes revoked access from an unrelated route error', async () => {
+    const prisma = {
+      membership: { findFirst: jest.fn().mockResolvedValue(null) },
+    } as unknown as PrismaService;
+    await expect(new SyncService(prisma).changes(userId, householdId, {})).rejects.toMatchObject({
+      response: { code: 'HOUSEHOLD_NOT_VISIBLE' },
+    });
+  });
+
+  it('requests a snapshot when all retained events are gone', async () => {
+    const prisma = {
+      membership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership' }) },
+      household: { findUnique: jest.fn().mockResolvedValue({ changeSeq: 8n }) },
+      changeEvent: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    } as unknown as PrismaService;
+    const service = new SyncService(prisma);
+    await expect(service.changes(userId, householdId, { after: '7' })).rejects.toMatchObject({
+      response: { code: 'SYNC_CURSOR_EXPIRED' },
+    });
+    await expect(service.changes(userId, householdId, { after: '8' })).resolves.toMatchObject({
+      hasMore: false,
+      nextCursor: '8',
+    });
+  });
   it('returns ordered events and string cursors without BigInt serialization loss', async () => {
     const prisma = {
       membership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership' }) },

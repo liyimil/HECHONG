@@ -612,10 +612,15 @@ export class CareTasksService {
     taskId: string,
   ): Promise<never> {
     const existing = await transaction.careRecord.findFirst({
-      where: { taskId, type: CareRecordType.COMPLETION, validity: 'VALID' },
+      where: {
+        taskId,
+        type: { in: [CareRecordType.COMPLETION, CareRecordType.CORRECTION] },
+        validity: 'VALID',
+      },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
+        type: true,
         actorUserId: true,
         performedAt: true,
         actor: { select: { nickname: true } },
@@ -627,6 +632,7 @@ export class CareTasksService {
         message: 'This task has already been completed',
         details: {
           recordId: existing.id,
+          recordType: existing.type,
           actorUserId: existing.actorUserId,
           actorName: existing.actor?.nickname ?? existing.actorUserId,
           performedAt: existing.performedAt.toISOString(),
@@ -695,8 +701,8 @@ export class CareTasksService {
     canceledAt: Date,
   ): Promise<void> {
     await transaction.notification.updateMany({
-      where: { taskId, status: 'SCHEDULED' },
-      data: { status: 'CANCELED', canceledAt },
+      where: { taskId, status: { in: ['SCHEDULED', 'CLAIMED'] } },
+      data: { status: 'CANCELED', canceledAt, claimId: null },
     });
   }
 

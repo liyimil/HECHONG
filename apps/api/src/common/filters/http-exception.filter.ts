@@ -23,7 +23,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = context.getResponse<Response>();
     const request = context.getRequest<Request>();
     const isHttpException = exception instanceof HttpException;
-    const status = isHttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+    const status: number = isHttpException
+      ? exception.getStatus()
+      : HttpStatus.INTERNAL_SERVER_ERROR;
     const exceptionResponse = isHttpException ? exception.getResponse() : undefined;
     const structuredResponse =
       typeof exceptionResponse === 'object' && exceptionResponse !== null
@@ -53,6 +55,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
 
     const requestId = response.locals.requestId as string | undefined;
+    if (status === 409 && structuredCode === 'TASK_ALREADY_COMPLETED') {
+      response.locals.completionDuplicateBlocked = true;
+    }
     if (requestId) {
       body.error.requestId = requestId;
     }

@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/time/household_time.dart';
 import 'today_models.dart';
 
 class CompletionResult {
@@ -37,16 +38,19 @@ class CorrectionResult {
 }
 
 class TodayRepository {
-  TodayRepository(this._api, this._database);
+  TodayRepository(this._api, this._database, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+  final DateTime Function() _clock;
+  static const _timezone = 'Asia/Shanghai';
   final ApiClient _api;
   final AppDatabase _database;
 
   Future<TodayData> load(String householdId, {String? petId}) async {
     try {
-      await flushPending();
+      await flushPending(householdId);
       final response = await _api.dio.get<Map<String, dynamic>>(
         '/households/$householdId/today',
-        queryParameters: {'timezone': 'Asia/Shanghai', 'petId': ?petId},
+        queryParameters: {'timezone': _timezone, 'petId': ?petId},
       );
       final data = TodayData.fromJson(response.data!);
       await _cache(data);
@@ -54,101 +58,160 @@ class TodayRepository {
       return reconciled.copyWith(
         offlineConflicts: await _conflicts(householdId),
       );
-    } catch (error) {
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (status != null && status < 500) {
+        final failure = _api.mapError(error);
+        if (failure.code == 'HOUSEHOLD_NOT_VISIBLE') {
+          await _database.clearHousehold(householdId);
+        }
+        throw failure;
+      }
       final cached = await _fromCache(householdId, petId: petId);
       if (cached != null) return cached;
       throw _api.mapError(error);
     }
   }
 
+  final _inFlight = <String>{};
+
   Future<CompletionResult> complete(String householdId, TodayTask task) async {
     final requestId = const Uuid().v4();
-    final performedAt = DateTime.now().toUtc();
-    final onlinePayload = {
-      'requestId': requestId,
-      'expectedVersion': task.version,
-      'performedAt': performedAt.toIso8601String(),
-      'source': 'APP',
-    };
+    final performedAt = _clock().toUtc();
+    final mutation = LocalMutation(
+      requestId: requestId,
+      householdId: householdId,
+      resourceId: task.id,
+      kind: 'COMPLETE_TASK',
+      payloadJson: jsonEncode({
+        'requestId': requestId,
+        'expectedVersion': task.version,
+        'performedAt': performedAt.toIso8601String(),
+        'source': 'APP',
+      }),
+      createdAt: performedAt,
+      state: 'SYNCING',
+      attempts: 1,
+    );
+    _inFlight.add(requestId);
     try {
-      final response = await _api.dio.post<Map<String, dynamic>>(
-        '/households/$householdId/care-tasks/${task.id}/complete',
-        data: onlinePayload,
-      );
-      final data = response.data!;
-      final taskData = data['task']! as Map<String, dynamic>;
-      final recordData = data['record']! as Map<String, dynamic>;
-      final taskVersion = taskData['version'] as int;
-      final latestRecord = LatestRecordSummary(
-        id: recordData['id'] as String,
-        type: 'COMPLETION',
-        performedAt: DateTime.parse(recordData['performedAt'] as String),
-        actor: PersonSummary(
-          id: recordData['actorUserId'] as String,
-          nickname: '我',
-        ),
-      );
+      // Commit the exact request before sending it. A process restart can
+      // replay SYNCING rows even if the server already accepted the request.
+      await _database.transaction(() async {
+        final updated =
+            await (_database.update(_database.localTasks)..where(
+                  (row) =>
+                      row.id.equals(task.id) &
+                      row.householdId.equals(householdId) &
+                      row.version.equals(task.version) &
+                      row.pendingSync.equals(false),
+                ))
+                .write(
+                  const LocalTasksCompanion(
+                    status: Value('COMPLETED'),
+                    displayStatus: Value('COMPLETED'),
+                    pendingSync: Value(true),
+                  ),
+                );
+        if (updated != 1) {
+          throw const ApiException(
+            'TASK_STATE_CHANGED',
+            '任务状态已变化或正在同步，请先刷新班表。',
+          );
+        }
+        await _database.into(_database.localMutations).insert(mutation);
+      });
+      try {
+        return await _sendCompletion(mutation);
+      } on DioException catch (error) {
+        final failure = _api.mapError(error);
+        if (!failure.isRetryable) {
+          await _database.transaction(() async {
+            await (_database.delete(
+              _database.localMutations,
+            )..where((row) => row.requestId.equals(requestId))).go();
+            await _restoreTask(task);
+          });
+          throw failure;
+        }
+        await _requeue(mutation);
+        return CompletionResult(
+          requestId: requestId,
+          taskVersion: task.version,
+          queued: true,
+        );
+      }
+    } finally {
+      _inFlight.remove(requestId);
+    }
+  }
+
+  Future<void> _requeue(LocalMutation mutation) async {
+    await (_database.update(_database.localMutations)..where(
+          (row) =>
+              row.requestId.equals(mutation.requestId) &
+              row.state.equals('SYNCING'),
+        ))
+        .write(const LocalMutationsCompanion(state: Value('PENDING')));
+  }
+
+  Future<CompletionResult> _sendCompletion(LocalMutation mutation) async {
+    final payload = jsonDecode(mutation.payloadJson) as Map<String, dynamic>;
+    final response = await _api.dio.post<Map<String, dynamic>>(
+      '/households/${mutation.householdId}/care-tasks/${mutation.resourceId}/complete',
+      data: payload,
+    );
+    final data = response.data!;
+    final taskData = data['task']! as Map<String, dynamic>;
+    final recordData = data['record']! as Map<String, dynamic>;
+    final version = taskData['version'] as int;
+    final record = LatestRecordSummary(
+      id: recordData['id'] as String,
+      type: 'COMPLETION',
+      performedAt: DateTime.parse(recordData['performedAt'] as String),
+      actor: PersonSummary(
+        id: recordData['actorUserId'] as String? ?? '',
+        nickname: '我',
+      ),
+    );
+    await _database.transaction(() async {
       await (_database.update(_database.localTasks)..where(
             (row) =>
-                row.id.equals(task.id) &
-                row.version.isSmallerOrEqualValue(taskVersion),
+                row.id.equals(mutation.resourceId) &
+                row.householdId.equals(mutation.householdId) &
+                row.version.isSmallerOrEqualValue(version),
           ))
           .write(
             LocalTasksCompanion(
+              version: Value(version),
               status: const Value('COMPLETED'),
               displayStatus: const Value('COMPLETED'),
-              version: Value(taskVersion),
-              latestRecordId: Value(recordData['id'] as String),
-              latestRecordType: Value(latestRecord.type),
-              actorName: Value(latestRecord.actor.nickname),
-              performedAt: Value(latestRecord.performedAt),
-              primaryRecordId: Value(latestRecord.id),
-              primaryRecordType: Value(latestRecord.type),
-              primaryActorName: Value(latestRecord.actor.nickname),
-              primaryPerformedAt: Value(latestRecord.performedAt),
+              latestRecordId: Value(record.id),
+              latestRecordType: Value(record.type),
+              actorName: Value(record.actor.nickname),
+              performedAt: Value(record.performedAt),
+              primaryRecordId: Value(record.id),
+              primaryRecordType: Value(record.type),
+              primaryActorName: Value(record.actor.nickname),
+              primaryPerformedAt: Value(record.performedAt),
               pendingSync: const Value(false),
             ),
           );
-      return CompletionResult(
-        requestId: requestId,
-        taskVersion: taskVersion,
-        recordId: recordData['id'] as String,
-        latestRecord: latestRecord,
+      await (_database.update(
+        _database.localMutations,
+      )..where((row) => row.requestId.equals(mutation.requestId))).write(
+        const LocalMutationsCompanion(
+          state: Value('SYNCED'),
+          lastErrorCode: Value(null),
+        ),
       );
-    } catch (error) {
-      final apiError = _api.mapError(error);
-      if (!apiError.isRetryable) throw apiError;
-      final offlinePayload = {...onlinePayload, 'source': 'OFFLINE'};
-      await _database
-          .into(_database.localMutations)
-          .insertOnConflictUpdate(
-            LocalMutationsCompanion.insert(
-              requestId: requestId,
-              householdId: householdId,
-              resourceId: task.id,
-              kind: 'COMPLETE_TASK',
-              payloadJson: jsonEncode(offlinePayload),
-              createdAt: performedAt,
-            ),
-          );
-      await (_database.update(_database.localTasks)..where(
-            (row) =>
-                row.id.equals(task.id) &
-                row.version.isSmallerOrEqualValue(task.version),
-          ))
-          .write(
-            const LocalTasksCompanion(
-              status: Value('COMPLETED'),
-              displayStatus: Value('COMPLETED'),
-              pendingSync: Value(true),
-            ),
-          );
-      return CompletionResult(
-        requestId: requestId,
-        taskVersion: task.version,
-        queued: true,
-      );
-    }
+    });
+    return CompletionResult(
+      requestId: mutation.requestId,
+      taskVersion: version,
+      recordId: record.id,
+      latestRecord: record,
+    );
   }
 
   Future<void> updateOccurrence(
@@ -224,32 +287,69 @@ class TodayRepository {
     }
   }
 
-  Future<void> undo(
+  Future<TodayTask> undo(
     String householdId,
     TodayTask original,
     CompletionResult completion,
   ) async {
     if (completion.queued) {
-      await (_database.delete(
-        _database.localMutations,
-      )..where((row) => row.requestId.equals(completion.requestId))).go();
-      await _restoreTask(original);
-      return;
+      await _database.transaction(() async {
+        final removed =
+            await (_database.delete(_database.localMutations)..where(
+                  (row) =>
+                      row.requestId.equals(completion.requestId) &
+                      row.householdId.equals(householdId) &
+                      row.resourceId.equals(original.id) &
+                      row.state.equals('PENDING'),
+                ))
+                .go();
+        if (removed != 1) {
+          throw const ApiException(
+            'SYNC_ALREADY_STARTED',
+            '记录已开始同步，请刷新后核实家庭记录。',
+          );
+        }
+        await _restoreTask(original);
+      });
+      return original.copyWith(pendingSync: false);
     }
     final recordId = completion.recordId;
-    if (recordId == null) return;
+    if (recordId == null) {
+      throw const ApiException('RECORD_REQUIRED', '请刷新后核实家庭记录。');
+    }
+    return _revoke(householdId, original, recordId, completion.taskVersion);
+  }
+
+  Future<TodayTask> _revoke(
+    String householdId,
+    TodayTask task,
+    String recordId,
+    int version,
+  ) async {
+    final requestId = const Uuid().v5(
+      Namespace.url.value,
+      'https://hepet.app/idempotency/revoke/$householdId/$recordId/$version/NOT_PERFORMED',
+    );
     try {
-      await _api.dio.post<Map<String, dynamic>>(
+      final response = await _api.dio.post<Map<String, dynamic>>(
         '/households/$householdId/care-records/$recordId/revoke',
         data: {
-          'requestId': const Uuid().v4(),
-          'expectedTaskVersion': completion.taskVersion,
+          'requestId': requestId,
+          'expectedTaskVersion': version,
           'reasonCode': 'NOT_PERFORMED',
         },
       );
-      await _restoreTask(
-        original.copyWith(version: completion.taskVersion + 1),
+      final updated = response.data!['task'] as Map<String, dynamic>;
+      final status = updated['status'] as String;
+      final reopened = task.copyWith(
+        version: updated['version'] as int,
+        status: status,
+        displayStatus: status,
+        pendingSync: false,
+        clearRecords: true,
       );
+      await _restoreTask(reopened);
+      return reopened;
     } catch (error) {
       throw _api.mapError(error);
     }
@@ -284,18 +384,7 @@ class TodayRepository {
         '当前展示的不是原始完成记录，请先查看审计记录并刷新任务。',
       );
     }
-    try {
-      await _api.dio.post<Map<String, dynamic>>(
-        '/households/$householdId/care-records/${record.id}/revoke',
-        data: {
-          'requestId': const Uuid().v4(),
-          'expectedTaskVersion': task.version,
-          'reasonCode': 'NOT_PERFORMED',
-        },
-      );
-    } catch (error) {
-      throw _api.mapError(error);
-    }
+    await _revoke(householdId, task, record.id, task.version);
   }
 
   Future<CorrectionResult> correctCompletionTime(
@@ -380,92 +469,126 @@ class TodayRepository {
     }
   }
 
-  Future<void> flushPending() async {
+  final _flushes = <String, Future<void>>{};
+
+  Future<void> flushPending(String householdId) => _flushes.putIfAbsent(
+    householdId,
+    () => _flushPending(householdId).whenComplete(() {
+      _flushes.remove(householdId);
+    }),
+  );
+
+  Future<void> _flushPending(String householdId) async {
     await (_database.delete(_database.localMutations)..where(
           (row) =>
               row.state.equals('SYNCED') &
               row.createdAt.isSmallerThanValue(
-                DateTime.now().subtract(const Duration(days: 7)),
+                _clock().subtract(const Duration(days: 7)),
               ),
         ))
         .go();
     final mutations =
         await (_database.select(_database.localMutations)
-              ..where((row) => row.state.isIn(['PENDING', 'SYNCING']))
+              ..where(
+                (row) =>
+                    row.state.isIn(['PENDING', 'SYNCING']) &
+                    row.householdId.equals(householdId),
+              )
               ..orderBy([(row) => OrderingTerm.asc(row.createdAt)]))
             .get();
     for (final mutation in mutations) {
+      if (mutation.kind != 'COMPLETE_TASK' ||
+          !_inFlight.add(mutation.requestId)) {
+        continue;
+      }
       try {
-        await (_database.update(
-          _database.localMutations,
-        )..where((row) => row.requestId.equals(mutation.requestId))).write(
-          LocalMutationsCompanion(
-            state: const Value('SYNCING'),
-            attempts: Value(mutation.attempts + 1),
-          ),
-        );
-        if (mutation.kind == 'COMPLETE_TASK') {
-          final payload =
-              jsonDecode(mutation.payloadJson) as Map<String, dynamic>;
-          final response = await _api.dio.post<Map<String, dynamic>>(
-            '/households/${mutation.householdId}/care-tasks/${mutation.resourceId}/complete',
-            data: payload,
-          );
-          final data = response.data!;
-          final taskData = data['task']! as Map<String, dynamic>;
-          final recordData = data['record']! as Map<String, dynamic>;
-          final taskVersion = taskData['version'] as int;
-          await (_database.update(_database.localTasks)..where(
-                (row) =>
-                    row.id.equals(mutation.resourceId) &
-                    row.version.isSmallerOrEqualValue(taskVersion),
-              ))
-              .write(
-                LocalTasksCompanion(
-                  version: Value(taskVersion),
-                  latestRecordId: Value(recordData['id'] as String),
-                  latestRecordType: const Value('COMPLETION'),
-                  actorName: const Value('我'),
-                  performedAt: Value(
-                    DateTime.parse(recordData['performedAt'] as String),
+        final claimed =
+            await (_database.update(_database.localMutations)..where(
+                  (row) =>
+                      row.requestId.equals(mutation.requestId) &
+                      row.state.isIn(['PENDING', 'SYNCING']) &
+                      row.attempts.equals(mutation.attempts),
+                ))
+                .write(
+                  LocalMutationsCompanion(
+                    state: const Value('SYNCING'),
+                    attempts: Value(mutation.attempts + 1),
                   ),
-                  primaryRecordId: Value(recordData['id'] as String),
-                  primaryRecordType: const Value('COMPLETION'),
-                  primaryActorName: const Value('我'),
-                  primaryPerformedAt: Value(
-                    DateTime.parse(recordData['performedAt'] as String),
-                  ),
-                  pendingSync: const Value(false),
-                ),
-              );
-        }
-        await (_database.update(
-          _database.localMutations,
-        )..where((row) => row.requestId.equals(mutation.requestId))).write(
-          const LocalMutationsCompanion(
-            state: Value('SYNCED'),
-            lastErrorCode: Value(null),
-          ),
-        );
+                );
+        if (claimed == 0) continue;
+        await _sendCompletion(mutation);
       } on DioException catch (error) {
         final apiError = _api.mapError(error);
-        if (apiError.isRetryable) return;
-        await (_database.update(
-          _database.localMutations,
-        )..where((row) => row.requestId.equals(mutation.requestId))).write(
-          LocalMutationsCompanion(
-            state: Value(
-              apiError.code == 'TASK_ALREADY_COMPLETED' ? 'CONFLICT' : 'FAILED',
-            ),
-            lastErrorCode: Value(apiError.code),
-          ),
-        );
-        await (_database.update(_database.localTasks)
-              ..where((row) => row.id.equals(mutation.resourceId)))
-            .write(const LocalTasksCompanion(pendingSync: Value(false)));
+        if (apiError.isRetryable) {
+          await _requeue(mutation);
+          return;
+        }
+        await _recordRejection(mutation, apiError);
+      } finally {
+        _inFlight.remove(mutation.requestId);
       }
     }
   }
+
+  Future<void> _recordRejection(LocalMutation mutation, ApiException error) =>
+      _database.transaction(() async {
+        final duplicate = error.code == 'TASK_ALREADY_COMPLETED';
+        final server = duplicate ? ConflictRecord.parse(error.details) : null;
+        final task =
+            await (_database.select(_database.localTasks)..where(
+                  (row) =>
+                      row.id.equals(mutation.resourceId) &
+                      row.householdId.equals(mutation.householdId),
+                ))
+                .getSingleOrNull();
+        final payload =
+            jsonDecode(mutation.payloadJson) as Map<String, dynamic>;
+        // Terminal rows are never replayed. Keep only the comparison needed
+        // after midnight, a pet switch, or a failed dashboard refresh.
+        final changed =
+            await (_database.update(_database.localMutations)..where(
+                  (row) =>
+                      row.requestId.equals(mutation.requestId) &
+                      row.state.equals('SYNCING'),
+                ))
+                .write(
+                  LocalMutationsCompanion(
+                    state: Value(duplicate ? 'CONFLICT' : 'FAILED'),
+                    lastErrorCode: Value(error.code),
+                    payloadJson: Value(
+                      jsonEncode({
+                        'performedAt': payload['performedAt'],
+                        if (task != null)
+                          'taskLabel': '${task.petName} · ${task.name}',
+                        if (server != null) 'serverRecord': server.toJson(),
+                      }),
+                    ),
+                  ),
+                );
+        if (changed == 0 || task == null || !task.pendingSync) return;
+        if (server == null) {
+          // A rejected optimistic completion is not proof of a completed task.
+          await (_database.delete(
+            _database.localTasks,
+          )..where((row) => row.id.equals(task.id))).go();
+          return;
+        }
+        await (_database.update(
+          _database.localTasks,
+        )..where((row) => row.id.equals(task.id))).write(
+          LocalTasksCompanion(
+            pendingSync: const Value(false),
+            latestRecordId: Value(server.recordId),
+            latestRecordType: Value(server.recordType),
+            primaryRecordType: Value(server.recordType),
+            actorName: Value(server.actorName),
+            performedAt: Value(server.performedAt),
+            primaryRecordId: Value(server.recordId),
+            primaryActorName: Value(server.actorName),
+            primaryPerformedAt: Value(server.performedAt),
+          ),
+        );
+      });
 
   Future<List<OfflineConflict>> _conflicts(String householdId) async {
     final rows =
@@ -473,7 +596,7 @@ class TodayRepository {
               ..where(
                 (row) =>
                     row.householdId.equals(householdId) &
-                    row.state.equals('CONFLICT'),
+                    row.state.isIn(['CONFLICT', 'FAILED']),
               )
               ..orderBy([(row) => OrderingTerm.asc(row.createdAt)]))
             .get();
@@ -484,6 +607,8 @@ class TodayRepository {
         taskId: row.resourceId,
         localPerformedAt: DateTime.parse(payload['performedAt']! as String),
         code: row.lastErrorCode ?? 'SYNC_CONFLICT',
+        taskLabel: payload['taskLabel'] as String?,
+        serverRecord: ConflictRecord.parse(payload['serverRecord']),
       );
     }).toList();
   }
@@ -493,7 +618,7 @@ class TodayRepository {
   )..where((row) => row.requestId.equals(requestId))).go();
 
   Future<void> _cache(TodayData data) => _database.transaction(() async {
-    final now = DateTime.now();
+    final now = _clock();
     await (_database.delete(_database.localTasks)..where(
           (row) => row.cachedAt.isSmallerThanValue(
             now.subtract(const Duration(days: 7)),
@@ -503,12 +628,13 @@ class TodayRepository {
     final storedTasks = await (_database.select(
       _database.localTasks,
     )..where((row) => row.householdId.equals(data.householdId))).get();
-    final storedVersions = {
-      for (final task in storedTasks) task.id: task.version,
-    };
-    final cacheableTasks = data.tasks
-        .where((task) => task.version >= (storedVersions[task.id] ?? 0))
-        .toList();
+    final storedById = {for (final task in storedTasks) task.id: task};
+    final cacheableTasks = data.tasks.where((task) {
+      final stored = storedById[task.id];
+      return stored == null ||
+          task.version > stored.version ||
+          (task.version == stored.version && !stored.pendingSync);
+    }).toList();
     await _database.batch((batch) {
       batch.insertAllOnConflictUpdate(
         _database.localPets,
@@ -538,6 +664,11 @@ class TodayRepository {
             name: task.name,
             taskType: task.taskType,
             riskLevel: task.riskLevel,
+            medicationSnapshotJson: Value(
+              task.medicationSnapshot == null
+                  ? null
+                  : jsonEncode(task.medicationSnapshot),
+            ),
             status: task.status,
             displayStatus: task.displayStatus,
             version: task.version,
@@ -551,6 +682,7 @@ class TodayRepository {
             primaryRecordType: Value(primaryRecord?.type),
             primaryActorName: Value(primaryRecord?.actor.nickname),
             primaryPerformedAt: Value(primaryRecord?.performedAt),
+            pendingSync: const Value(false),
             cachedAt: now,
           );
         }).toList(),
@@ -567,7 +699,11 @@ class TodayRepository {
     var replaced = false;
     final tasks = data.tasks.map((task) {
       final local = cachedById[task.id];
-      if (local == null || local.version <= task.version) return task;
+      if (local == null ||
+          local.version < task.version ||
+          (local.version == task.version && !local.pendingSync)) {
+        return task;
+      }
       replaced = true;
       return _taskFromLocal(local);
     }).toList();
@@ -590,8 +726,25 @@ class TodayRepository {
   }
 
   Future<TodayData?> _fromCache(String householdId, {String? petId}) async {
-    final tasks = await _database.cachedTasks(householdId, petId: petId);
-    if (tasks.isEmpty) return null;
+    final date = formatHouseholdTime(
+      _clock(),
+      _timezone,
+      pattern: 'yyyy-MM-dd',
+    );
+    final cached = await _database.cachedTasks(householdId, petId: petId);
+    final tasks = cached
+        .where(
+          (task) =>
+              formatHouseholdTime(
+                task.scheduledStartAt,
+                _timezone,
+                pattern: 'yyyy-MM-dd',
+              ) ==
+              date,
+        )
+        .toList();
+    final conflicts = await _conflicts(householdId);
+    if (tasks.isEmpty && conflicts.isEmpty) return null;
     final pets = await (_database.select(
       _database.localPets,
     )..where((row) => row.householdId.equals(householdId))).get();
@@ -600,11 +753,15 @@ class TodayRepository {
     final completed = models.where((task) => task.status == 'COMPLETED').length;
     return TodayData(
       householdId: householdId,
-      date: DateTime.now().toIso8601String().substring(0, 10),
-      timezone: 'Asia/Shanghai',
-      generatedAt: tasks
-          .map((task) => task.cachedAt)
-          .reduce((a, b) => a.isAfter(b) ? a : b),
+      date: date,
+      timezone: _timezone,
+      fromCache: true,
+      offlineConflicts: conflicts,
+      generatedAt: tasks.isEmpty
+          ? conflicts.first.localPerformedAt
+          : tasks
+                .map((task) => task.cachedAt)
+                .reduce((a, b) => a.isAfter(b) ? a : b),
       pets: pets
           .map(
             (pet) => PetSummary(
@@ -657,6 +814,11 @@ class TodayRepository {
       name: task.name,
       taskType: task.taskType,
       riskLevel: task.riskLevel,
+      medicationSnapshot: task.medicationSnapshotJson == null
+          ? null
+          : MedicationSnapshot.fromJson(
+              jsonDecode(task.medicationSnapshotJson!) as Map<String, dynamic>,
+            ),
       status: task.status,
       displayStatus: task.displayStatus,
       scheduledStartAt: task.scheduledStartAt,

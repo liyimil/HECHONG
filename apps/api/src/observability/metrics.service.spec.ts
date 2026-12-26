@@ -69,6 +69,18 @@ describe('MetricsService', () => {
         careTask: { count: careTaskCount },
         outboxEvent: { count: outboxEventCount },
         notification: { count: notificationCount },
+        $queryRaw: jest.fn().mockResolvedValue([
+          {
+            backlog: 4,
+            oldest: 71,
+            uncertain: 1,
+            sent: 20,
+            p95: 32.5,
+            valid: 200,
+            duplicates: 2,
+            high_risk: 1,
+          },
+        ]),
         deletionRequest: { count: deletionRequestCount },
       } as unknown as PrismaService;
 
@@ -84,6 +96,14 @@ describe('MetricsService', () => {
       expect(output).toContain('hepet_overdue_tasks 5');
       expect(output).toContain('hepet_outbox_backlog 3');
       expect(output).toContain('hepet_failed_notifications 2');
+      expect(output).toContain('hepet_notification_backlog 4');
+      expect(output).toContain('hepet_notification_oldest_due_seconds 71');
+      expect(output).toContain('hepet_notification_delivery_unknown 1');
+      expect(output).toContain('hepet_notification_sent_15m 20');
+      expect(output).toContain('hepet_notification_delay_p95_seconds 32.5');
+      expect(output).toContain('hepet_valid_primary_records_24h 200');
+      expect(output).toContain('hepet_duplicate_primary_records_24h 2');
+      expect(output).toContain('hepet_high_risk_duplicate_primary_records_24h 1');
       expect(output).toContain('hepet_blocked_deletions 1');
     });
   });

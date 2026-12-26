@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import {
+  CareRecordType,
   CareTaskStatus,
   MembershipRole,
   MembershipStatus,
@@ -56,11 +57,21 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
           ...(full || !this.lastScan
             ? {}
             : { updatedAt: { gte: new Date(this.lastScan - changePollMs) } }),
-          scheduledStartAt: { lt: horizon },
+          // Plans allow up to 12 hours of lead time. Include tasks outside
+          // the horizon whose upcoming reminder is already in range.
+          scheduledStartAt: { lte: new Date(horizon.getTime() + 720 * 60_000) },
           scheduledEndAt: { gte: recent },
         },
         orderBy: { scheduledStartAt: 'asc' },
-        include: { plan: { select: { reminderRule: true } } },
+        include: {
+          plan: { select: { reminderRule: true } },
+          records: {
+            where: { type: CareRecordType.REVOCATION },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
+          },
+        },
       });
       const householdIds = [...new Set(tasks.map((task) => task.householdId))];
       const memberships = await this.prisma.membership.findMany({
@@ -133,9 +144,16 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
             recipients: escalationRecipients,
           },
         ];
+        // Reopening increments the task version (and changes the dedupe key).
+        // A delayed rebuild must not replay reminders from the previous round.
+        const reopenedAt = task.records[0]?.createdAt;
         for (const schedule of schedules) {
+          if (schedule.type === NotificationType.UPCOMING && reminders.upcomingMinutes === 0) {
+            continue;
+          }
           if (schedule.at < recent || schedule.at > horizon) continue;
           if (task.manuallyEditedAt && schedule.at < task.manuallyEditedAt) continue;
+          if (reopenedAt && schedule.at <= reopenedAt) continue;
           for (const recipientUserId of new Set(schedule.recipients)) {
             rows.push({
               householdId: task.householdId,

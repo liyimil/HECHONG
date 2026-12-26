@@ -95,6 +95,32 @@ function serviceWith(transaction: ReturnType<typeof createTransaction>): CareRec
 }
 
 describe('CareRecordsService', () => {
+  it.each(['other actor', 'expired', 'high risk', 'corrected', 'read only', 'offline'])(
+    'blocks unauthorized quick undo: %s',
+    async (scenario) => {
+      const transaction = createTransaction();
+      transaction.membership.findFirst.mockResolvedValue({
+        role: scenario === 'read only' ? MembershipRole.READ_ONLY : MembershipRole.MEMBER,
+      });
+      transaction.careRecord.findFirst.mockResolvedValue({
+        actorUserId: scenario === 'other actor' ? managerUserId : userId,
+        type: scenario === 'corrected' ? CareRecordType.CORRECTION : CareRecordType.COMPLETION,
+        createdAt: new Date(Date.now() - (scenario === 'expired' ? 11_000 : 0)),
+        performedAt: new Date(),
+        source: scenario === 'offline' ? 'OFFLINE' : 'APP',
+        task: { riskLevel: scenario === 'high risk' ? 'HIGH' : 'MEDIUM' },
+      });
+      await expect(
+        serviceWith(transaction).revoke(userId, householdId, recordId, {
+          requestId: '66666666-6666-4666-8666-666666666666',
+          expectedTaskVersion: 1,
+          reasonCode: 'NOT_PERFORMED',
+        }),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(transaction.careRecord.updateMany).not.toHaveBeenCalled();
+    },
+  );
+
   it('revokes by appending a revocation record and reopens the task by current time', async () => {
     const transaction = createTransaction();
     const result = await serviceWith(transaction).revoke(userId, householdId, recordId, {

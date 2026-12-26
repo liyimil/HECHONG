@@ -62,6 +62,15 @@ class TodayController extends AsyncNotifier<TodayData> {
 
   Future<CompletionResult> complete(TodayTask task) async {
     final current = state.requireValue;
+    final visible = current.tasks
+        .where((item) => item.id == task.id)
+        .firstOrNull;
+    if (visible == null ||
+        visible.pendingSync ||
+        visible.version != task.version ||
+        visible.status == 'COMPLETED') {
+      throw const ApiException('TASK_STATE_CHANGED', '任务状态已变化或正在同步，请先刷新班表。');
+    }
     final householdId = current.householdId;
     final optimistic = task.copyWith(
       status: 'COMPLETED',
@@ -202,10 +211,10 @@ class TodayController extends AsyncNotifier<TodayData> {
 
   Future<void> undo(TodayTask original, CompletionResult completion) async {
     final householdId = state.requireValue.householdId;
-    await ref
+    final reopened = await ref
         .read(todayRepositoryProvider)
         .undo(householdId, original, completion);
-    _replaceTask(original.copyWith(pendingSync: false));
+    _replaceTask(reopened);
   }
 
   Future<void> dismissConflict(OfflineConflict conflict) async {
@@ -234,6 +243,7 @@ class TodayController extends AsyncNotifier<TodayData> {
         name: task.name,
         taskType: task.taskType,
         riskLevel: task.riskLevel,
+        medicationSnapshot: task.medicationSnapshot,
         status: replacement.status,
         displayStatus: replacement.displayStatus,
         scheduledStartAt: task.scheduledStartAt,

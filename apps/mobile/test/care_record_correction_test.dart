@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hepet/core/api/api_client.dart';
@@ -11,12 +11,14 @@ import 'package:hepet/core/database/app_database.dart';
 import 'package:hepet/features/today/data/today_models.dart';
 import 'package:hepet/features/today/data/today_repository.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:timezone/data/latest.dart' as tz;
 
 class _MockApiClient extends Mock implements ApiClient {}
 
 class _MockDio extends Mock implements Dio {}
 
 void main() {
+  setUpAll(tz.initializeTimeZones);
   late _MockApiClient api;
   late _MockDio dio;
   late AppDatabase database;
@@ -32,6 +34,12 @@ void main() {
     name: '晚间用药',
     taskType: 'MEDICATION',
     riskLevel: 'HIGH',
+    medicationSnapshot: const MedicationSnapshot(
+      medicationName: '测试药',
+      doseValue: '0.25',
+      doseUnit: 'TABLET',
+      administrationRoute: 'ORAL',
+    ),
     status: 'COMPLETED',
     displayStatus: 'COMPLETED',
     scheduledStartAt: DateTime.utc(2026, 8, 5, 12),
@@ -94,10 +102,333 @@ void main() {
             cachedAt: DateTime.utc(2026, 8, 5, 12),
           ),
         );
-    repository = TodayRepository(api, database);
+    repository = TodayRepository(
+      api,
+      database,
+      clock: () => DateTime.utc(2026, 8, 5, 15, 59),
+    );
   });
 
   tearDown(() => database.close());
+
+  test('快捷撤销使用服务端重算的逾期状态和版本，重试不改变请求标识', () async {
+    final sent = <Map<String, dynamic>>[];
+    when(
+      () => dio.post<Map<String, dynamic>>(
+        '/households/household-1/care-records/record-1/revoke',
+        data: any(named: 'data'),
+      ),
+    ).thenAnswer((call) async {
+      sent.add(call.namedArguments[#data] as Map<String, dynamic>);
+      return Response(
+        requestOptions: RequestOptions(),
+        data: {
+          'task': {
+            'id': 'task-1',
+            'version': 8,
+            'status': 'OVERDUE',
+            'completedAt': null,
+          },
+        },
+      );
+    });
+    const completion = CompletionResult(
+      requestId: 'original',
+      taskVersion: 7,
+      recordId: 'record-1',
+    );
+    final original = completedTask().copyWith(
+      status: 'ACTIVE',
+      displayStatus: 'ACTIVE',
+    );
+    final reopened = await repository.undo('household-1', original, completion);
+    expect(reopened.version, 8);
+    expect(reopened.displayStatus, 'OVERDUE');
+    expect(reopened.latestRecord, isNull);
+    await repository.undo('household-1', original, completion);
+    expect(sent.last, equals(sent.first));
+    expect(sent.first['expectedTaskVersion'], 7);
+    final cached = await database.select(database.localTasks).getSingle();
+    expect(cached.status, 'OVERDUE');
+    expect(cached.version, 8);
+    expect(cached.primaryRecordId, isNull);
+    expect(cached.latestRecordId, isNull);
+  });
+
+  test('取消本机补交同时恢复任务和移除队列，不会再次发送', () async {
+    when(
+      () => api.mapError(any()),
+    ).thenReturn(const ApiException('NETWORK_ERROR', '离线'));
+    when(
+      () => dio.post<Map<String, dynamic>>(any(), data: any(named: 'data')),
+    ).thenThrow(
+      DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.connectionError,
+      ),
+    );
+    final original = completedTask().copyWith(
+      status: 'ACTIVE',
+      displayStatus: 'ACTIVE',
+    );
+    final result = await repository.complete('household-1', original);
+    await repository.undo('household-1', original, result);
+    await repository.flushPending('household-1');
+    verify(
+      () => dio.post<Map<String, dynamic>>(any(), data: any(named: 'data')),
+    ).called(1);
+    expect(await database.select(database.localMutations).get(), isEmpty);
+    final task = await database.select(database.localTasks).getSingle();
+    expect(task.pendingSync, isFalse);
+    expect(task.status, 'ACTIVE');
+  });
+
+  test('请求发出前已入队，刷新和重复点击不会二次发送', () async {
+    final started = Completer<Map<String, dynamic>>();
+    final response = Completer<Response<Map<String, dynamic>>>();
+    when(
+      () => dio.post<Map<String, dynamic>>(any(), data: any(named: 'data')),
+    ).thenAnswer((call) {
+      started.complete(call.namedArguments[#data] as Map<String, dynamic>);
+      return response.future;
+    });
+    final task = completedTask().copyWith(
+      status: 'ACTIVE',
+      displayStatus: 'ACTIVE',
+    );
+    final pending = repository.complete('household-1', task);
+    final payload = await started.future;
+    final row = await database.select(database.localMutations).getSingle();
+    expect(row.state, 'SYNCING');
+    expect(jsonDecode(row.payloadJson), payload);
+    expect(
+      (await database.select(database.localTasks).getSingle()).pendingSync,
+      isTrue,
+    );
+    await repository.flushPending('household-1');
+    await expectLater(
+      repository.complete('household-1', task),
+      throwsA(isA<ApiException>()),
+    );
+    verify(
+      () => dio.post<Map<String, dynamic>>(any(), data: any(named: 'data')),
+    ).called(1);
+    response.complete(
+      Response(
+        requestOptions: RequestOptions(),
+        data: {
+          'task': {'version': 8},
+          'record': {
+            'id': 'confirmed',
+            'actorUserId': 'user-1',
+            'performedAt': payload['performedAt'],
+          },
+        },
+      ),
+    );
+    final result = await pending;
+    expect(result.requestId, row.requestId);
+    expect(
+      (await database.select(database.localMutations).getSingle()).state,
+      'SYNCED',
+    );
+    expect(
+      (await database.select(database.localTasks).getSingle()).primaryRecordId,
+      'confirmed',
+    );
+  });
+
+  test('在线提交被拒绝时回滚本地乐观状态，不能留待重试', () async {
+    const failure = ApiException(
+      'TASK_VERSION_CONFLICT',
+      '已改期',
+      statusCode: 409,
+    );
+    when(() => api.mapError(any())).thenReturn(failure);
+    when(
+      () => dio.post<Map<String, dynamic>>(any(), data: any(named: 'data')),
+    ).thenThrow(DioException(requestOptions: RequestOptions()));
+    final task = completedTask().copyWith(
+      status: 'ACTIVE',
+      displayStatus: 'ACTIVE',
+    );
+    await expectLater(
+      repository.complete('household-1', task),
+      throwsA(same(failure)),
+    );
+    expect(await database.select(database.localMutations).get(), isEmpty);
+    final local = await database.select(database.localTasks).getSingle();
+    expect(local.pendingSync, isFalse);
+    expect(local.status, 'ACTIVE');
+  });
+
+  for (final duplicate in [true, false]) {
+    test('跨日刷新失败仍可核对离线提交结果，且不重复提交：$duplicate', () async {
+      await (database.update(
+        database.localTasks,
+      )).write(const LocalTasksCompanion(pendingSync: Value(true)));
+      await database
+          .into(database.localMutations)
+          .insert(
+            LocalMutationsCompanion.insert(
+              requestId: 'local-request',
+              householdId: 'household-1',
+              resourceId: 'task-1',
+              kind: 'COMPLETE_TASK',
+              payloadJson: jsonEncode({
+                'performedAt': '2026-08-05T15:59:00Z',
+                'source': 'APP',
+              }),
+              createdAt: DateTime.utc(2026, 8, 5, 15, 59),
+            ),
+          );
+      final rejection = ApiException(
+        duplicate ? 'TASK_ALREADY_COMPLETED' : 'TASK_VERSION_CONFLICT',
+        '拒绝',
+        statusCode: 409,
+        details: duplicate
+            ? {
+                'recordId': 'corrected',
+                'recordType': 'CORRECTION',
+                'actorName': '爸爸',
+                'performedAt': '2026-08-05T15:53:00Z',
+              }
+            : null,
+      );
+      when(() => api.mapError(any())).thenReturn(rejection);
+      when(
+        () => dio.post<Map<String, dynamic>>(any(), data: any(named: 'data')),
+      ).thenThrow(DioException(requestOptions: RequestOptions()));
+      when(
+        () => dio.get<Map<String, dynamic>>(
+          any(),
+          queryParameters: any(named: 'queryParameters'),
+        ),
+      ).thenThrow(
+        DioException(
+          requestOptions: RequestOptions(),
+          type: DioExceptionType.connectionError,
+        ),
+      );
+      final first = await repository.load('household-1');
+      if (duplicate) {
+        expect(first.tasks.single.primaryRecord?.actor.nickname, '爸爸');
+        expect(first.tasks.single.primaryRecord?.type, 'CORRECTION');
+        expect(first.tasks.single.pendingSync, isFalse);
+      } else {
+        expect(first.tasks, isEmpty);
+      }
+      final next = TodayRepository(
+        api,
+        database,
+        clock: () => DateTime.utc(2026, 8, 5, 16),
+      );
+      final data = await next.load('household-1');
+      expect(data.tasks, isEmpty);
+      final conflict = data.offlineConflicts.single;
+      expect(conflict.taskLabel, '团子 · 晚间用药');
+      expect(conflict.localPerformedAt, DateTime.utc(2026, 8, 5, 15, 59));
+      expect(conflict.serverRecord?.actorName, duplicate ? '爸爸' : null);
+      expect(
+        conflict.serverRecord?.performedAt,
+        duplicate ? DateTime.utc(2026, 8, 5, 15, 53) : null,
+      );
+      verify(
+        () => dio.post<Map<String, dynamic>>(any(), data: any(named: 'data')),
+      ).called(1);
+      await next.dismissConflict(conflict.requestId);
+      expect(await database.select(database.localMutations).get(), isEmpty);
+    });
+  }
+
+  test('完成请求响应丢失后原样重放，保留服务端幂等指纹', () async {
+    final sent = <Map<String, dynamic>>[];
+    when(
+      () => api.mapError(any()),
+    ).thenReturn(const ApiException('NETWORK_ERROR', '超时'));
+    when(
+      () => dio.post<Map<String, dynamic>>(any(), data: any(named: 'data')),
+    ).thenAnswer((invocation) async {
+      final payload = invocation.namedArguments[#data] as Map<String, dynamic>;
+      sent.add(Map.of(payload));
+      final options = RequestOptions();
+      if (sent.length == 1) {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.receiveTimeout,
+        );
+      }
+      return Response(
+        requestOptions: options,
+        data: {
+          'task': {'version': 8},
+          'record': {'id': 'confirmed', 'performedAt': payload['performedAt']},
+        },
+      );
+    });
+    final result = await repository.complete(
+      'household-1',
+      completedTask().copyWith(status: 'ACTIVE', displayStatus: 'ACTIVE'),
+    );
+    expect(result.queued, isTrue);
+    expect(
+      (await database.select(database.localTasks).getSingle()).pendingSync,
+      isTrue,
+    );
+    await repository.flushPending('another-household');
+    expect(sent, hasLength(1));
+    await Future.wait([
+      repository.flushPending('household-1'),
+      repository.flushPending('household-1'),
+    ]);
+    expect(sent, hasLength(2));
+    expect(sent.last, equals(sent.first));
+    expect(sent.last['requestId'], result.requestId);
+    await expectLater(
+      repository.undo('household-1', completedTask(), result),
+      throwsA(isA<ApiException>()),
+    );
+    expect(
+      (await database.select(database.localTasks).getSingle()).primaryRecordId,
+      'confirmed',
+    );
+    expect(
+      (await database.select(database.localMutations).getSingle()).state,
+      'SYNCED',
+    );
+    expect(
+      (await database.select(database.localTasks).getSingle()).pendingSync,
+      isFalse,
+    );
+  });
+
+  for (final revoked in [true, false]) {
+    test('家庭不可见时清理缓存，普通 404 保留缓存但不展示：$revoked', () async {
+      final options = RequestOptions();
+      final failure = ApiException(
+        revoked ? 'HOUSEHOLD_NOT_VISIBLE' : 'HTTP_404',
+        '不可用',
+        statusCode: 404,
+      );
+      when(() => api.mapError(any())).thenReturn(failure);
+      when(
+        () => dio.get<Map<String, dynamic>>(
+          any(),
+          queryParameters: any(named: 'queryParameters'),
+        ),
+      ).thenThrow(
+        DioException(
+          requestOptions: options,
+          response: Response(requestOptions: options, statusCode: 404),
+        ),
+      );
+      await expectLater(repository.load('household-1'), throwsA(same(failure)));
+      expect(
+        await database.cachedTasks('household-1'),
+        hasLength(revoked ? 0 : 1),
+      );
+    });
+  }
 
   test('本次改期保留时长，重试复用请求标识，取消只改当前实例', () async {
     final task = completedTask().copyWith(
@@ -278,12 +609,13 @@ void main() {
     );
     staleResponse.complete(
       Response<Map<String, dynamic>>(
-        data: staleData.toJson(),
+        data: jsonDecode(jsonEncode(staleData)) as Map<String, dynamic>,
         requestOptions: RequestOptions(path: '/households/household-1/today'),
       ),
     );
 
     final loaded = await staleLoad;
+    expect(loaded.fromCache, isFalse);
     expect(loaded.tasks.single.version, 8);
     expect(loaded.tasks.single.primaryRecord?.id, 'record-2');
     final stored = await database.select(database.localTasks).getSingle();
@@ -449,6 +781,18 @@ void main() {
 
     final offline = await repository.load('household-1');
     final restored = offline.tasks.single;
+    expect(offline.copyWith().fromCache, isTrue);
+    expect(offline.date, '2026-08-05');
+    expect(restored.copyWith().medicationSnapshot?.doseValue, '0.25');
+    expect(restored.medicationSnapshot?.medicationName, '测试药');
+    final nextDay = TodayRepository(
+      api,
+      database,
+      clock: () => DateTime.utc(2026, 8, 5, 16),
+    );
+    const failure = ApiException('NETWORK_ERROR', '离线');
+    when(() => api.mapError(any())).thenReturn(failure);
+    await expectLater(nextDay.load('household-1'), throwsA(same(failure)));
     expect(restored.latestRecord?.id, 'record-extra');
     expect(restored.latestRecord?.type, 'EXTRA_EXECUTION');
     expect(restored.latestRecord?.actor.nickname, '爸爸');

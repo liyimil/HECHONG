@@ -5,6 +5,23 @@ import type { TimelineQueryDto } from './dto/timeline-query.dto';
 import type { TodayQueryDto } from './dto/today-query.dto';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 
+function medicationDetails(snapshot: unknown) {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return null;
+  const { medicationName, doseValue, doseUnit, administrationRoute } = snapshot as Record<
+    string,
+    unknown
+  >;
+  if (
+    typeof medicationName !== 'string' ||
+    typeof doseValue !== 'string' ||
+    typeof doseUnit !== 'string' ||
+    typeof administrationRoute !== 'string'
+  ) {
+    return null;
+  }
+  return { medicationName, doseValue, doseUnit, administrationRoute };
+}
+
 interface TimelineCursor {
   createdAt: string;
   id: string;
@@ -90,6 +107,8 @@ export class DashboardService {
         name: task.name,
         taskType: task.taskType,
         riskLevel: task.riskLevel,
+        medicationSnapshot:
+          task.taskType === 'MEDICATION' ? medicationDetails(task.medicationSnapshot) : null,
         assignmentMode: task.assignmentMode,
         assigneeCount: task.assigneeUserIds.length,
         status: task.status,
@@ -249,7 +268,12 @@ export class DashboardService {
       where: { userId, householdId, status: MembershipStatus.ACTIVE },
       select: { role: true },
     });
-    if (!membership) throw new NotFoundException('Household does not exist or is not visible');
+    if (!membership) {
+      throw new NotFoundException({
+        code: 'HOUSEHOLD_NOT_VISIBLE',
+        message: 'Household does not exist or is not visible',
+      });
+    }
     return membership.role;
   }
 

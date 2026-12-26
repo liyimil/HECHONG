@@ -229,6 +229,31 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
       },
     });
     const taskPath = `/v1/households/${household.id}/care-tasks/${future.id}`;
+    const now = Date.now();
+    await prisma.notification.createMany({
+      data: [
+        { status: 'SCHEDULED', retryAt: new Date(now + 60_000) },
+        { status: 'FAILED', lastErrorCode: 'DELIVERY_UNKNOWN' },
+        { status: 'SENT', sentAt: new Date(now - 10_000) },
+      ].map((item) => ({
+        ...item,
+        status: item.status as 'SCHEDULED' | 'FAILED' | 'SENT',
+        householdId: household.id,
+        recipientUserId: creator.userId,
+        type: 'DUE' as const,
+        scheduledAt: new Date(now - 100_000),
+        dedupeKey: randomUUID(),
+        payload: {},
+      })),
+    });
+    const metrics = await request(server())
+      .get('/v1/internal/metrics')
+      .set('x-internal-admin-secret', process.env.INTERNAL_ADMIN_SECRET!)
+      .expect(200);
+    expect(metrics.text).toMatch(/^hepet_notification_delay_p95_seconds 90$/m);
+    expect(metrics.text).toMatch(/^hepet_notification_delivery_unknown 1$/m);
+    expect(metrics.text).toMatch(/^hepet_notification_backlog 1$/m);
+    expect(metrics.text).not.toContain(household.id);
     const change = {
       requestId: randomUUID(),
       expectedVersion: future.version,
@@ -516,6 +541,15 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
     if (skipResult.record) aggregateIds.push(skipResult.record.id);
 
     // ── Revoke care record (undo the first completion) ────────────────
+    await request(server())
+      .post(`/v1/households/${household.id}/care-records/${firstCompletion.record.id}/revoke`)
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .send({
+        requestId: randomUUID(),
+        expectedTaskVersion: firstCompletion.task.version,
+        reasonCode: 'NOT_PERFORMED',
+      })
+      .expect(403);
     const revokeResponse = await request(server())
       .post(`/v1/households/${household.id}/care-records/${firstCompletion.record.id}/revoke`)
       .set('authorization', `Bearer ${creator.accessToken}`)
@@ -534,6 +568,35 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
     expect(revokeResult.appendedRecord.type).toBe('REVOCATION');
     expect(revokeResult.appendedRecord.reasonCode).toBe('NOT_PERFORMED');
     aggregateIds.push(revokeResult.appendedRecord.id);
+
+    const memberCompletion = await request(server())
+      .post(`/v1/households/${household.id}/care-tasks/${task.id}/complete`)
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .send({ requestId: randomUUID(), expectedVersion: revokeResult.task.version, source: 'APP' })
+      .expect(201);
+    const memberResult = bodyAs<{ task: { version: number }; record: { id: string } }>(
+      memberCompletion,
+    );
+    aggregateIds.push(memberResult.record.id);
+    const undoBody = {
+      requestId: randomUUID(),
+      expectedTaskVersion: memberResult.task.version,
+      reasonCode: 'NOT_PERFORMED',
+    };
+    const undo = () =>
+      request(server())
+        .post(`/v1/households/${household.id}/care-records/${memberResult.record.id}/revoke`)
+        .set('authorization', `Bearer ${member.accessToken}`)
+        .send(undoBody)
+        .expect(201);
+    const [undone, undoReplay] = await Promise.all([undo(), undo()]);
+    expect(undoReplay.body).toEqual(undone.body);
+    expect(undone.body).toMatchObject({
+      originalRecord: { validity: 'REVOKED' },
+      appendedRecord: { type: 'REVOCATION', actorUserId: member.userId },
+      task: { version: memberResult.task.version + 1, completedAt: null },
+    });
+    aggregateIds.push(bodyAs<{ appendedRecord: { id: string } }>(undone).appendedRecord.id);
 
     // ── Correct care record (create a new completion, then correct it) ─
     const correctPlanResponse = await request(server())
@@ -606,6 +669,32 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
     expect(correctResult.appendedRecord.reasonCode).toBe('WRONG_TIME');
     aggregateIds.push(correctResult.appendedRecord.id);
 
+    const duplicate = await request(server())
+      .post(`/v1/households/${household.id}/care-tasks/${correctTask.id}/complete`)
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .send({ requestId: randomUUID(), expectedVersion: correctTask.version, source: 'OFFLINE' })
+      .expect(409);
+    expect(duplicate.body).toMatchObject({
+      error: {
+        code: 'TASK_ALREADY_COMPLETED',
+        details: {
+          recordId: correctResult.appendedRecord.id,
+          recordType: 'CORRECTION',
+          actorUserId: creator.userId,
+        },
+      },
+    });
+
+    const metricsAfterConflict = await request(server())
+      .get('/v1/internal/metrics')
+      .set('x-internal-admin-secret', process.env.INTERNAL_ADMIN_SECRET!)
+      .expect(200);
+    expect(metricsAfterConflict.text).toMatch(
+      /^hepet_completion_duplicates_blocked_total [1-9]\d*$/m,
+    );
+    expect(metricsAfterConflict.text).toMatch(/^hepet_duplicate_primary_records_24h 0$/m);
+    expect(metricsAfterConflict.text).toMatch(/^hepet_high_risk_duplicate_primary_records_24h 0$/m);
+
     // ── CSV export (creator, before member removal) ───────────────────
     const exportResponse = await request(server())
       .get(`/v1/households/${household.id}/exports/care-data.csv`)
@@ -636,6 +725,18 @@ integration('MVP application HTTP flow with PostgreSQL', () => {
     expect(removal.status).toBe('REVOKED');
 
     // Removed member can no longer access household
+    const removedToday = await request(server())
+      .get(`/v1/households/${household.id}/today`)
+      .set('authorization', `Bearer ${member.accessToken}`)
+      .expect(404);
+    expect(removedToday.body).toMatchObject({ error: { code: 'HOUSEHOLD_NOT_VISIBLE' } });
+    for (const path of ['changes', 'snapshot']) {
+      const removedSync = await request(server())
+        .get(`/v1/households/${household.id}/sync/${path}`)
+        .set('authorization', `Bearer ${member.accessToken}`)
+        .expect(404);
+      expect(removedSync.body).toMatchObject({ error: { code: 'HOUSEHOLD_NOT_VISIBLE' } });
+    }
     await request(server())
       .get(`/v1/households/${household.id}`)
       .set('authorization', `Bearer ${member.accessToken}`)

@@ -21,8 +21,31 @@ groups:
         for: 5m
         labels: { severity: critical }
         annotations: { summary: '和宠存在失败通知' }
+      - alert: HepetNotificationBacklog
+        expr: max(hepet_notification_oldest_due_seconds) > 60
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: '和宠存在超过一分钟仍未发送的到期提醒，请检查 Worker 与推送通道' }
+      - alert: HepetNotificationDeliveryUnknown
+        expr: max(hepet_notification_delivery_unknown) > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: '和宠推送结果不明，请核对平台回执，不要直接重发' }
+      - alert: HepetNotificationDelayP95
+        expr: max(hepet_notification_delay_p95_seconds) > 60 and max(hepet_notification_sent_15m) >= 20
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: '和宠最近15分钟推送平台接收延迟 P95 超过一分钟' }
       - alert: HepetDeletionBlocked
         expr: hepet_blocked_deletions > 0
         for: 1m
         labels: { severity: critical }
         annotations: { summary: '和宠存在阻塞的数据删除请求' }
+      - alert: HepetHighRiskDuplicate
+        expr: max(hepet_high_risk_duplicate_primary_records_24h) > 0
+        labels: { severity: critical }
+        annotations: { summary: '和宠高风险任务出现重复有效主记录，请立即核查' }
+      - alert: HepetDuplicateRecordRate
+        expr: max(hepet_duplicate_primary_records_24h) / (max(hepet_valid_primary_records_24h) > 0) >= 0.0001
+        labels: { severity: critical }
+        annotations: { summary: '和宠近24小时有效主记录重复率达到或超过万分之一' }

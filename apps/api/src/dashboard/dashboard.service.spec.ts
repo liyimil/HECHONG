@@ -3,14 +3,31 @@ import { DashboardService } from './dashboard.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 
 describe('DashboardService', () => {
+  it('distinguishes a missing membership from unrelated HTTP failures', async () => {
+    const prisma = {
+      membership: { findFirst: jest.fn().mockResolvedValue(null) },
+    } as unknown as PrismaService;
+    const service = new DashboardService(prisma, {} as EntitlementsService);
+    await expect(service.today('removed', 'home', {})).rejects.toMatchObject({
+      response: { code: 'HOUSEHOLD_NOT_VISIBLE' },
+    });
+  });
+
   it('keeps the latest execution separate from the valid primary completion', async () => {
     const findMany = jest.fn().mockResolvedValue([
       {
         id: 'task',
         version: 2,
-        name: '早餐',
-        taskType: 'FEEDING',
-        riskLevel: 'MEDIUM',
+        name: '早间任务',
+        taskType: 'MEDICATION',
+        riskLevel: 'HIGH',
+        medicationSnapshot: {
+          medicationName: '测试药',
+          doseValue: '0.25',
+          doseUnit: 'TABLET',
+          administrationRoute: 'ORAL',
+          privateNote: 'must not be exposed',
+        },
         assignmentMode: 'EVERYONE',
         assigneeUserIds: [],
         status: CareTaskStatus.OVERDUE,
@@ -64,6 +81,12 @@ describe('DashboardService', () => {
     expect(result.progress).toEqual({ completed: 0, total: 1, ratio: 0 });
     expect(result.urgentTasks).toHaveLength(1);
     expect(result.tasks[0]?.displayStatus).toBe('OVERDUE');
+    expect(result.tasks[0]?.medicationSnapshot).toEqual({
+      medicationName: '测试药',
+      doseValue: '0.25',
+      doseUnit: 'TABLET',
+      administrationRoute: 'ORAL',
+    });
     expect(result.tasks[0]?.latestRecord?.id).toBe('extra-record');
     expect(result.tasks[0]?.primaryRecord?.id).toBe('primary-record');
     expect(findMany).toHaveBeenCalledWith(

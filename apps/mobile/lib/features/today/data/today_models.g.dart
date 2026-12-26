@@ -61,12 +61,33 @@ Map<String, dynamic> _$LatestRecordSummaryToJson(
   'actor': instance.actor,
 };
 
+MedicationSnapshot _$MedicationSnapshotFromJson(Map<String, dynamic> json) =>
+    MedicationSnapshot(
+      medicationName: json['medicationName'] as String,
+      doseValue: json['doseValue'] as String,
+      doseUnit: json['doseUnit'] as String,
+      administrationRoute: json['administrationRoute'] as String,
+    );
+
+Map<String, dynamic> _$MedicationSnapshotToJson(MedicationSnapshot instance) =>
+    <String, dynamic>{
+      'medicationName': instance.medicationName,
+      'doseValue': instance.doseValue,
+      'doseUnit': instance.doseUnit,
+      'administrationRoute': instance.administrationRoute,
+    };
+
 TodayTask _$TodayTaskFromJson(Map<String, dynamic> json) => TodayTask(
   id: json['id'] as String,
   version: (json['version'] as num).toInt(),
   name: json['name'] as String,
   taskType: json['taskType'] as String,
   riskLevel: json['riskLevel'] as String,
+  medicationSnapshot: json['medicationSnapshot'] == null
+      ? null
+      : MedicationSnapshot.fromJson(
+          json['medicationSnapshot'] as Map<String, dynamic>,
+        ),
   status: json['status'] as String,
   displayStatus: json['displayStatus'] as String,
   scheduledStartAt: DateTime.parse(json['scheduledStartAt'] as String),
@@ -95,6 +116,7 @@ Map<String, dynamic> _$TodayTaskToJson(TodayTask instance) => <String, dynamic>{
   'name': instance.name,
   'taskType': instance.taskType,
   'riskLevel': instance.riskLevel,
+  'medicationSnapshot': instance.medicationSnapshot,
   'status': instance.status,
   'displayStatus': instance.displayStatus,
   'scheduledStartAt': instance.scheduledStartAt.toIso8601String(),

@@ -230,6 +230,7 @@ class _NoopSyncCoordinator extends SyncCoordinator {
         api: api,
         database: database,
         onDataChanged: () {},
+        flushPending: (_) async {},
         onAccessRevoked: (_) {},
       );
 
@@ -389,6 +390,7 @@ class _FakeBackend {
     };
     return {
       'householdId': 'household-1',
+      'canManageTasks': true,
       'date': now.toIso8601String().substring(0, 10),
       'timezone': 'Asia/Shanghai',
       'generatedAt': now.toIso8601String(),

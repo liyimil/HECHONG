@@ -92,6 +92,7 @@ enum NotificationType {
 
 enum NotificationStatus {
   SCHEDULED
+  CLAIMED
   SENDING
   SENT
   CANCELED
@@ -439,6 +440,7 @@ model CareRecord {
   attachments       Attachment[]
 
   @@index([taskId, validity, createdAt])
+  @@index([createdAt])
   @@index([actorUserId, performedAt])
   @@map("care_records")
 }
@@ -537,6 +539,8 @@ model Notification {
   recipientUserId String             @map("recipient_user_id") @db.Uuid
   type            NotificationType
   status          NotificationStatus @default(SCHEDULED)
+  claimId         String?            @map("claim_id") @db.Uuid
+  retryAt         DateTime?          @map("retry_at") @db.Timestamptz(3)
   scheduledAt     DateTime           @map("scheduled_at") @db.Timestamptz(3)
   dedupeKey       String             @unique @map("dedupe_key")
   payload         Json
@@ -552,6 +556,8 @@ model Notification {
   recipient       User               @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
 
   @@index([status, scheduledAt])
+  @@index([status, updatedAt])
+  @@index([status, sentAt])
   @@index([taskId, status])
   @@index([recipientUserId, scheduledAt])
   @@map("notifications")

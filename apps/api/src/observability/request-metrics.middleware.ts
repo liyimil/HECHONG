@@ -9,6 +9,9 @@ export class RequestMetricsMiddleware implements NestMiddleware {
   use(request: Request, response: Response, next: NextFunction): void {
     const startedAt = process.hrtime.bigint();
     response.once('finish', () => {
+      if (response.locals.completionDuplicateBlocked === true) {
+        this.metrics.duplicateBlocks.inc();
+      }
       const durationSeconds = Number(process.hrtime.bigint() - startedAt) / 1_000_000_000;
       this.metrics.httpDuration.observe(
         {

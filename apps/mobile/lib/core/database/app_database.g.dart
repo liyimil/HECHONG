@@ -800,6 +800,17 @@ class $LocalTasksTable extends LocalTasks
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _medicationSnapshotJsonMeta =
+      const VerificationMeta('medicationSnapshotJson');
+  @override
+  late final GeneratedColumn<String> medicationSnapshotJson =
+      GeneratedColumn<String>(
+        'medication_snapshot_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
   @override
   late final GeneratedColumn<String> status = GeneratedColumn<String>(
@@ -979,6 +990,7 @@ class $LocalTasksTable extends LocalTasks
     name,
     taskType,
     riskLevel,
+    medicationSnapshotJson,
     status,
     displayStatus,
     version,
@@ -1062,6 +1074,15 @@ class $LocalTasksTable extends LocalTasks
       );
     } else if (isInserting) {
       context.missing(_riskLevelMeta);
+    }
+    if (data.containsKey('medication_snapshot_json')) {
+      context.handle(
+        _medicationSnapshotJsonMeta,
+        medicationSnapshotJson.isAcceptableOrUnknown(
+          data['medication_snapshot_json']!,
+          _medicationSnapshotJsonMeta,
+        ),
+      );
     }
     if (data.containsKey('status')) {
       context.handle(
@@ -1235,6 +1256,10 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.string,
         data['${effectivePrefix}risk_level'],
       )!,
+      medicationSnapshotJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}medication_snapshot_json'],
+      ),
       status: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}status'],
@@ -1312,6 +1337,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   final String name;
   final String taskType;
   final String riskLevel;
+  final String? medicationSnapshotJson;
   final String status;
   final String displayStatus;
   final int version;
@@ -1335,6 +1361,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     required this.name,
     required this.taskType,
     required this.riskLevel,
+    this.medicationSnapshotJson,
     required this.status,
     required this.displayStatus,
     required this.version,
@@ -1361,6 +1388,11 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     map['name'] = Variable<String>(name);
     map['task_type'] = Variable<String>(taskType);
     map['risk_level'] = Variable<String>(riskLevel);
+    if (!nullToAbsent || medicationSnapshotJson != null) {
+      map['medication_snapshot_json'] = Variable<String>(
+        medicationSnapshotJson,
+      );
+    }
     map['status'] = Variable<String>(status);
     map['display_status'] = Variable<String>(displayStatus);
     map['version'] = Variable<int>(version);
@@ -1404,6 +1436,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       name: Value(name),
       taskType: Value(taskType),
       riskLevel: Value(riskLevel),
+      medicationSnapshotJson: medicationSnapshotJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(medicationSnapshotJson),
       status: Value(status),
       displayStatus: Value(displayStatus),
       version: Value(version),
@@ -1451,6 +1486,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       name: serializer.fromJson<String>(json['name']),
       taskType: serializer.fromJson<String>(json['taskType']),
       riskLevel: serializer.fromJson<String>(json['riskLevel']),
+      medicationSnapshotJson: serializer.fromJson<String?>(
+        json['medicationSnapshotJson'],
+      ),
       status: serializer.fromJson<String>(json['status']),
       displayStatus: serializer.fromJson<String>(json['displayStatus']),
       version: serializer.fromJson<int>(json['version']),
@@ -1483,6 +1521,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       'name': serializer.toJson<String>(name),
       'taskType': serializer.toJson<String>(taskType),
       'riskLevel': serializer.toJson<String>(riskLevel),
+      'medicationSnapshotJson': serializer.toJson<String?>(
+        medicationSnapshotJson,
+      ),
       'status': serializer.toJson<String>(status),
       'displayStatus': serializer.toJson<String>(displayStatus),
       'version': serializer.toJson<int>(version),
@@ -1509,6 +1550,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     String? name,
     String? taskType,
     String? riskLevel,
+    Value<String?> medicationSnapshotJson = const Value.absent(),
     String? status,
     String? displayStatus,
     int? version,
@@ -1532,6 +1574,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     name: name ?? this.name,
     taskType: taskType ?? this.taskType,
     riskLevel: riskLevel ?? this.riskLevel,
+    medicationSnapshotJson: medicationSnapshotJson.present
+        ? medicationSnapshotJson.value
+        : this.medicationSnapshotJson,
     status: status ?? this.status,
     displayStatus: displayStatus ?? this.displayStatus,
     version: version ?? this.version,
@@ -1571,6 +1616,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       name: data.name.present ? data.name.value : this.name,
       taskType: data.taskType.present ? data.taskType.value : this.taskType,
       riskLevel: data.riskLevel.present ? data.riskLevel.value : this.riskLevel,
+      medicationSnapshotJson: data.medicationSnapshotJson.present
+          ? data.medicationSnapshotJson.value
+          : this.medicationSnapshotJson,
       status: data.status.present ? data.status.value : this.status,
       displayStatus: data.displayStatus.present
           ? data.displayStatus.value
@@ -1621,6 +1669,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           ..write('name: $name, ')
           ..write('taskType: $taskType, ')
           ..write('riskLevel: $riskLevel, ')
+          ..write('medicationSnapshotJson: $medicationSnapshotJson, ')
           ..write('status: $status, ')
           ..write('displayStatus: $displayStatus, ')
           ..write('version: $version, ')
@@ -1649,6 +1698,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     name,
     taskType,
     riskLevel,
+    medicationSnapshotJson,
     status,
     displayStatus,
     version,
@@ -1676,6 +1726,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           other.name == this.name &&
           other.taskType == this.taskType &&
           other.riskLevel == this.riskLevel &&
+          other.medicationSnapshotJson == this.medicationSnapshotJson &&
           other.status == this.status &&
           other.displayStatus == this.displayStatus &&
           other.version == this.version &&
@@ -1701,6 +1752,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<String> name;
   final Value<String> taskType;
   final Value<String> riskLevel;
+  final Value<String?> medicationSnapshotJson;
   final Value<String> status;
   final Value<String> displayStatus;
   final Value<int> version;
@@ -1725,6 +1777,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.name = const Value.absent(),
     this.taskType = const Value.absent(),
     this.riskLevel = const Value.absent(),
+    this.medicationSnapshotJson = const Value.absent(),
     this.status = const Value.absent(),
     this.displayStatus = const Value.absent(),
     this.version = const Value.absent(),
@@ -1750,6 +1803,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     required String name,
     required String taskType,
     required String riskLevel,
+    this.medicationSnapshotJson = const Value.absent(),
     required String status,
     required String displayStatus,
     required int version,
@@ -1787,6 +1841,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Expression<String>? name,
     Expression<String>? taskType,
     Expression<String>? riskLevel,
+    Expression<String>? medicationSnapshotJson,
     Expression<String>? status,
     Expression<String>? displayStatus,
     Expression<int>? version,
@@ -1812,6 +1867,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       if (name != null) 'name': name,
       if (taskType != null) 'task_type': taskType,
       if (riskLevel != null) 'risk_level': riskLevel,
+      if (medicationSnapshotJson != null)
+        'medication_snapshot_json': medicationSnapshotJson,
       if (status != null) 'status': status,
       if (displayStatus != null) 'display_status': displayStatus,
       if (version != null) 'version': version,
@@ -1840,6 +1897,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Value<String>? name,
     Value<String>? taskType,
     Value<String>? riskLevel,
+    Value<String?>? medicationSnapshotJson,
     Value<String>? status,
     Value<String>? displayStatus,
     Value<int>? version,
@@ -1865,6 +1923,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       name: name ?? this.name,
       taskType: taskType ?? this.taskType,
       riskLevel: riskLevel ?? this.riskLevel,
+      medicationSnapshotJson:
+          medicationSnapshotJson ?? this.medicationSnapshotJson,
       status: status ?? this.status,
       displayStatus: displayStatus ?? this.displayStatus,
       version: version ?? this.version,
@@ -1907,6 +1967,11 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     }
     if (riskLevel.present) {
       map['risk_level'] = Variable<String>(riskLevel.value);
+    }
+    if (medicationSnapshotJson.present) {
+      map['medication_snapshot_json'] = Variable<String>(
+        medicationSnapshotJson.value,
+      );
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
@@ -1971,6 +2036,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
           ..write('name: $name, ')
           ..write('taskType: $taskType, ')
           ..write('riskLevel: $riskLevel, ')
+          ..write('medicationSnapshotJson: $medicationSnapshotJson, ')
           ..write('status: $status, ')
           ..write('displayStatus: $displayStatus, ')
           ..write('version: $version, ')
@@ -4090,6 +4156,7 @@ typedef $$LocalTasksTableCreateCompanionBuilder =
       required String name,
       required String taskType,
       required String riskLevel,
+      Value<String?> medicationSnapshotJson,
       required String status,
       required String displayStatus,
       required int version,
@@ -4116,6 +4183,7 @@ typedef $$LocalTasksTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String> taskType,
       Value<String> riskLevel,
+      Value<String?> medicationSnapshotJson,
       Value<String> status,
       Value<String> displayStatus,
       Value<int> version,
@@ -4175,6 +4243,11 @@ class $$LocalTasksTableFilterComposer
 
   ColumnFilters<String> get riskLevel => $composableBuilder(
     column: $table.riskLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get medicationSnapshotJson => $composableBuilder(
+    column: $table.medicationSnapshotJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4298,6 +4371,11 @@ class $$LocalTasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get medicationSnapshotJson => $composableBuilder(
+    column: $table.medicationSnapshotJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get status => $composableBuilder(
     column: $table.status,
     builder: (column) => ColumnOrderings(column),
@@ -4406,6 +4484,11 @@ class $$LocalTasksTableAnnotationComposer
   GeneratedColumn<String> get riskLevel =>
       $composableBuilder(column: $table.riskLevel, builder: (column) => column);
 
+  GeneratedColumn<String> get medicationSnapshotJson => $composableBuilder(
+    column: $table.medicationSnapshotJson,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
@@ -4512,6 +4595,7 @@ class $$LocalTasksTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> taskType = const Value.absent(),
                 Value<String> riskLevel = const Value.absent(),
+                Value<String?> medicationSnapshotJson = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String> displayStatus = const Value.absent(),
                 Value<int> version = const Value.absent(),
@@ -4536,6 +4620,7 @@ class $$LocalTasksTableTableManager
                 name: name,
                 taskType: taskType,
                 riskLevel: riskLevel,
+                medicationSnapshotJson: medicationSnapshotJson,
                 status: status,
                 displayStatus: displayStatus,
                 version: version,
@@ -4562,6 +4647,7 @@ class $$LocalTasksTableTableManager
                 required String name,
                 required String taskType,
                 required String riskLevel,
+                Value<String?> medicationSnapshotJson = const Value.absent(),
                 required String status,
                 required String displayStatus,
                 required int version,
@@ -4586,6 +4672,7 @@ class $$LocalTasksTableTableManager
                 name: name,
                 taskType: taskType,
                 riskLevel: riskLevel,
+                medicationSnapshotJson: medicationSnapshotJson,
                 status: status,
                 displayStatus: displayStatus,
                 version: version,

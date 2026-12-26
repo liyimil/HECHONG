@@ -54,6 +54,7 @@ void main() {
     expect(task.primaryRecordType, isNull);
     expect(task.primaryActorName, isNull);
     expect(task.primaryPerformedAt, isNull);
+    expect(task.medicationSnapshotJson, isNull);
 
     final columns = await database
         .customSelect('PRAGMA table_info(local_tasks)')
@@ -65,6 +66,7 @@ void main() {
       columnNames,
       containsAll({
         'latest_record_type',
+        'medication_snapshot_json',
         'primary_record_id',
         'primary_record_type',
         'primary_actor_name',

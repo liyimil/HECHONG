@@ -8,6 +8,30 @@ import '../../../core/time/household_time.dart';
 import '../data/today_models.dart';
 import '../today_controller.dart';
 
+String _medicationLabel(TodayTask task) {
+  final snapshot = task.medicationSnapshot;
+  if (snapshot == null) return '未获取本次用药信息，请先与家人核实药名和剂量。';
+  final unit = switch (snapshot.doseUnit) {
+    'MG' => '毫克',
+    'ML' => '毫升',
+    'TABLET' => '片',
+    'CAPSULE' => '粒（胶囊）',
+    'DROP' => '滴',
+    _ => '（单位待核实）',
+  };
+  final route = switch (snapshot.administrationRoute) {
+    'ORAL' => '口服',
+    'TOPICAL' => '外用',
+    'INJECTION' => '注射',
+    _ => '给药方式待核实',
+  };
+  return '${snapshot.medicationName} · ${snapshot.doseValue} $unit · $route';
+}
+
+String _highRiskDetails(TodayTask task, String timezone) =>
+    '${task.pet.name} · ${formatHouseholdTime(task.scheduledStartAt, timezone, pattern: "MM-dd HH:mm")}\n'
+    '${_medicationLabel(task)}';
+
 class TodayPage extends ConsumerWidget {
   const TodayPage({this.highlightedTaskId, super.key});
 
@@ -44,6 +68,12 @@ class TodayPage extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
+              if (data.fromCache)
+                const ListTile(
+                  leading: Icon(Icons.cloud_off_outlined),
+                  title: Text('当前显示本地缓存，未与家庭同步'),
+                  subtitle: Text('家人可能已完成任务，请先核实，避免重复执行。'),
+                ),
               if (highlightedTaskId != null)
                 const Card(
                   child: ListTile(
@@ -166,6 +196,12 @@ class TodayPage extends ConsumerWidget {
     TodayTask task,
     String timezone,
   ) async {
+    if (task.pendingSync) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('本次记录待同步，请先与家人核实，避免重复执行。')));
+      return;
+    }
     if (task.status == 'COMPLETED') {
       await _handleCompletedTask(context, ref, task, timezone);
       return;
@@ -179,12 +215,18 @@ class TodayPage extends ConsumerWidget {
       return;
     }
     if (task.riskLevel == 'HIGH') {
+      final cached = ref.read(todayControllerProvider).requireValue.fromCache;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           icon: const Icon(Icons.medication_outlined),
           title: Text('确认完成“${task.name}”？'),
-          content: const Text('这是高风险任务。请确认宠物、药物和剂量无误，服务端会阻止同一任务被重复完成。'),
+          scrollable: true,
+          content: Text(
+            '${_highRiskDetails(task, timezone)}\n\n'
+            '${cached ? "未与家庭同步，家人可能已完成。请先联系家人核实。" : "请核对本次用药信息，避免重复用药。"}'
+            '\n仅在实际执行后确认记录。',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -205,30 +247,83 @@ class TodayPage extends ConsumerWidget {
           .complete(task);
       if (!context.mounted) return;
       final messenger = ScaffoldMessenger.of(context);
+      final mayUndo =
+          result.queued ||
+          task.riskLevel != 'HIGH' ||
+          ref.read(todayControllerProvider).value?.canManageTasks == true;
       messenger.clearSnackBars();
       messenger.showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 5),
-          content: Text(result.queued ? '已离线记录，联网后自动同步' : '已完成 ${task.name}'),
-          action: SnackBarAction(
-            label: '撤销',
-            onPressed: () async {
-              try {
-                await ref
-                    .read(todayControllerProvider.notifier)
-                    .undo(task, result);
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('撤销失败，请刷新后重试')));
-                }
-              }
-            },
+          content: Text(
+            result.queued
+                ? '已离线记录，联网后自动同步'
+                : mayUndo
+                ? '已完成 ${task.name}'
+                : '已完成 ${task.name}，如有误请联系家庭管理员',
           ),
+          action: !mayUndo
+              ? null
+              : SnackBarAction(
+                  label: result.queued ? '取消补交' : '撤销',
+                  onPressed: () async {
+                    try {
+                      await ref
+                          .read(todayControllerProvider.notifier)
+                          .undo(task, result);
+                      if (result.queued && context.mounted) {
+                        messenger.showSnackBar(
+                          const SnackBar(
+                            content: Text('已取消本机补交。原请求可能已被接收，请联网核实家庭记录。'),
+                          ),
+                        );
+                      }
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              error is ApiException &&
+                                      error.code == 'QUICK_UNDO_NOT_ALLOWED'
+                                  ? error.message
+                                  : '撤销失败，请刷新后核实家庭记录',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
         ),
       );
     } on ApiException catch (error) {
+      if (error.code == 'TASK_ALREADY_COMPLETED' && context.mounted) {
+        final record = ConflictRecord.parse(error.details);
+        final detail = record == null
+            ? '家人已完成本次任务。'
+            : '已由${record.actorName}于${formatHouseholdTime(record.performedAt, timezone, pattern: "MM-dd HH:mm")}完成。';
+        await showDialog<void>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('本次任务已完成'),
+            scrollable: true,
+            content: Text(
+              '${task.pet.name} · ${task.name}\n$detail\n'
+              '${task.riskLevel == "HIGH" ? "请先与家人核实，避免重复用药。" : "没有新增重复记录。"}',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        );
+        if (context.mounted) {
+          await ref.read(todayControllerProvider.notifier).refresh();
+        }
+        return;
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
@@ -374,6 +469,8 @@ class TodayPage extends ConsumerWidget {
     String timezone,
   ) async {
     final displayRecord = task.latestRecord;
+    final canManage =
+        ref.read(todayControllerProvider).value?.canManageTasks == true;
     final primaryRecord = task.primaryRecord;
     final detail = displayRecord == null
         ? '该任务已经完成。'
@@ -389,8 +486,10 @@ class TodayPage extends ConsumerWidget {
               : Icons.info_outline,
         ),
         title: const Text('任务已完成'),
+        scrollable: true,
         content: Text(switch (task.riskLevel) {
-          'HIGH' => '$detail\n\n重复用药可能存在风险。默认不会覆盖或再次完成，只有管理员核实原因后才能新增一条额外执行记录。',
+          'HIGH' =>
+            '${_highRiskDetails(task, timezone)}\n$detail\n\n重复用药可能存在风险。只有管理员核实原因后才能新增额外执行记录。',
           'MEDIUM' => '$detail\n\n再次执行可能造成重复喂食或重复护理，请核实后填写原因。',
           _ => '$detail\n\n如确实再次执行，可单独追加一条记录，原记录会继续保留。',
         }),
@@ -399,7 +498,7 @@ class TodayPage extends ConsumerWidget {
             onPressed: () => Navigator.pop(dialogContext, 'audit'),
             child: const Text('查看审计'),
           ),
-          if (primaryRecord != null)
+          if (primaryRecord != null && canManage)
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, 'record_issue'),
               child: const Text('原记录有误'),
@@ -408,10 +507,11 @@ class TodayPage extends ConsumerWidget {
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text('只是查看'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, 'extra'),
-            child: Text(task.riskLevel == 'HIGH' ? '核实后再次执行' : '再次记录'),
-          ),
+          if (task.riskLevel == 'LOW' || canManage)
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, 'extra'),
+              child: Text(task.riskLevel == 'HIGH' ? '核实后再次执行' : '再次记录'),
+            ),
         ],
       ),
     );
@@ -842,7 +942,20 @@ class _OfflineConflictCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final serverRecord = task?.latestRecord;
+    final duplicate = conflict.code == 'TASK_ALREADY_COMPLETED';
+    final primary = task?.primaryRecord;
+    final serverRecord =
+        conflict.serverRecord ??
+        (primary == null
+            ? null
+            : ConflictRecord(
+                primary.id,
+                primary.actor.nickname,
+                primary.performedAt,
+              ));
+    final label =
+        conflict.taskLabel ??
+        (task == null ? '任务' : '${task!.pet.name} · ${task!.name}');
     return Card(
       color: Theme.of(context).colorScheme.errorContainer,
       child: Padding(
@@ -850,29 +963,33 @@ class _OfflineConflictCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.sync_problem),
-                SizedBox(width: 8),
-                Expanded(child: Text('离线记录与家庭状态冲突')),
+                const Icon(Icons.sync_problem),
+                const SizedBox(width: 8),
+                Expanded(child: Text(duplicate ? '离线记录与家庭状态冲突' : '离线记录未提交成功')),
               ],
             ),
             const SizedBox(height: 10),
             Text(
-              '你在 ${formatHouseholdTime(conflict.localPerformedAt, timezone)} 离线记录了“${task?.name ?? '任务'}”。',
+              '你在 ${formatHouseholdTime(conflict.localPerformedAt, timezone, pattern: "MM-dd HH:mm")} 离线记录了“$label”。',
             ),
-            if (serverRecord != null)
+            if (duplicate && serverRecord != null)
               Text(
-                '服务端显示已由${serverRecord.actor.nickname}于${formatHouseholdTime(serverRecord.performedAt, timezone)}完成。',
+                '同步时家庭记录：${serverRecord.actorName}于${formatHouseholdTime(serverRecord.performedAt, timezone, pattern: "MM-dd HH:mm")}完成。',
               ),
             const SizedBox(height: 8),
-            const Text('本地记录不会自动变成第二次有效执行；如确实再次用药，请联系家庭管理员核实并走额外执行流程。'),
+            Text(
+              duplicate
+                  ? '本地记录不会自动变成第二次有效执行；如确实再次用药，请联系家庭管理员核实并走额外执行流程。'
+                  : '请先和家人核实实际执行情况，再刷新班表。不要因提交失败而重复执行。',
+            ),
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.tonal(
                 onPressed: onAcceptServer,
-                child: const Text('以服务端记录为准'),
+                child: Text(duplicate ? '以服务端记录为准' : '我已核实'),
               ),
             ),
           ],
@@ -900,7 +1017,7 @@ class TodayTaskCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = _status(task);
+    final status = task.pendingSync ? '待同步' : _status(task);
     final completed = task.status == 'COMPLETED';
     final responsibility = switch (task.assignmentMode) {
       'SINGLE' =>
@@ -957,7 +1074,7 @@ class TodayTaskCard extends StatelessWidget {
                               children: [
                                 Icon(Icons.cloud_upload_outlined, size: 16),
                                 SizedBox(width: 4),
-                                Text('待同步'),
+                                Flexible(child: Text('未与家庭同步')),
                               ],
                             ),
                           ),
@@ -968,7 +1085,9 @@ class TodayTaskCard extends StatelessWidget {
                   Column(
                     children: [
                       Icon(
-                        completed
+                        task.pendingSync
+                            ? Icons.cloud_upload_outlined
+                            : completed
                             ? Icons.check_circle
                             : _statusIcon(task.displayStatus),
                       ),

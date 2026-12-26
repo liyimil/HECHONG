@@ -37,6 +37,7 @@ class LocalTasks extends Table {
   TextColumn get name => text()();
   TextColumn get taskType => text()();
   TextColumn get riskLevel => text()();
+  TextColumn get medicationSnapshotJson => text().nullable()();
   TextColumn get status => text()();
   TextColumn get displayStatus => text()();
   IntColumn get version => integer()();
@@ -119,7 +120,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -130,6 +131,9 @@ class AppDatabase extends _$AppDatabase {
         await migrator.addColumn(localTasks, localTasks.primaryRecordType);
         await migrator.addColumn(localTasks, localTasks.primaryActorName);
         await migrator.addColumn(localTasks, localTasks.primaryPerformedAt);
+      }
+      if (from < 3) {
+        await migrator.addColumn(localTasks, localTasks.medicationSnapshotJson);
       }
     },
   );
