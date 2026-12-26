@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/sync/sync_lifecycle.dart';
 import '../core/notifications/notification_lifecycle.dart';
@@ -16,6 +17,9 @@ class HepetApp extends ConsumerWidget {
     theme: AppTheme.light(),
     darkTheme: AppTheme.dark(),
     themeMode: ThemeMode.system,
+    locale: const Locale('zh', 'CN'),
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    supportedLocales: const [Locale('zh', 'CN')],
     routerConfig: ref.watch(routerProvider),
     builder: (context, child) => NotificationLifecycle(
       child: SyncLifecycle(child: child ?? const SizedBox.shrink()),

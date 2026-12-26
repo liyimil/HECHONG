@@ -373,6 +373,13 @@ export class CareTasksService {
         throw new ConflictException('Task start must be earlier than task end');
       }
 
+      const editedAt = new Date();
+      const status = input.cancel
+        ? CareTaskStatus.CANCELED
+        : this.displayStatus(
+            { status: CareTaskStatus.SCHEDULED, scheduledStartAt, scheduledEndAt },
+            editedAt,
+          );
       const updated = await transaction.careTask.updateMany({
         where: {
           id: taskId,
@@ -392,8 +399,8 @@ export class CareTasksService {
             : {}),
           scheduledStartAt,
           scheduledEndAt,
-          ...(input.cancel ? { status: CareTaskStatus.CANCELED } : {}),
-          manuallyEditedAt: new Date(),
+          status,
+          manuallyEditedAt: editedAt,
           version: { increment: 1 },
         },
       });
@@ -405,9 +412,7 @@ export class CareTasksService {
       }
 
       const task = await transaction.careTask.findUniqueOrThrow({ where: { id: taskId } });
-      if (input.cancel) {
-        await this.cancelPendingNotifications(transaction, taskId, new Date());
-      }
+      await this.cancelPendingNotifications(transaction, taskId, editedAt);
       const sequence = await this.nextHouseholdSequence(transaction, householdId);
       const action = input.cancel ? 'CARE_TASK_CANCELED' : 'CARE_TASK_OVERRIDDEN';
       await this.writeTaskMutationEvents(transaction, {
@@ -562,6 +567,7 @@ export class CareTasksService {
         ],
       },
       orderBy: { createdAt: 'asc' },
+      include: { actor: { select: { id: true, nickname: true, avatarUrl: true } } },
     });
     return { task, auditLogs };
   }
@@ -606,10 +612,15 @@ export class CareTasksService {
     taskId: string,
   ): Promise<never> {
     const existing = await transaction.careRecord.findFirst({
-      where: { taskId, type: CareRecordType.COMPLETION, validity: 'VALID' },
+      where: {
+        taskId,
+        type: { in: [CareRecordType.COMPLETION, CareRecordType.CORRECTION] },
+        validity: 'VALID',
+      },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
+        type: true,
         actorUserId: true,
         performedAt: true,
         actor: { select: { nickname: true } },
@@ -621,6 +632,7 @@ export class CareTasksService {
         message: 'This task has already been completed',
         details: {
           recordId: existing.id,
+          recordType: existing.type,
           actorUserId: existing.actorUserId,
           actorName: existing.actor?.nickname ?? existing.actorUserId,
           performedAt: existing.performedAt.toISOString(),
@@ -689,8 +701,8 @@ export class CareTasksService {
     canceledAt: Date,
   ): Promise<void> {
     await transaction.notification.updateMany({
-      where: { taskId, status: 'SCHEDULED' },
-      data: { status: 'CANCELED', canceledAt },
+      where: { taskId, status: { in: ['SCHEDULED', 'CLAIMED'] } },
+      data: { status: 'CANCELED', canceledAt, claimId: null },
     });
   }
 

@@ -13,6 +13,7 @@ import { AuthController } from './auth.controller';
 import { AuthRepository } from './auth.repository';
 import { AuthService } from './auth.service';
 import { DevelopmentSmsProvider, UnconfiguredSmsProvider } from './development-sms.provider';
+import { AliyunSmsProvider } from './aliyun-sms.provider';
 import { PrismaAuthRepository } from './prisma-auth.repository';
 import { parseEnvironment } from '../config/environment';
 import { ProviderExternalIdentityVerifier } from './provider-external-identity.verifier';
@@ -69,9 +70,29 @@ import { ProviderExternalIdentityVerifier } from './provider-external-identity.v
     {
       provide: SMS_PROVIDER,
       useFactory: () => {
-        return process.env.NODE_ENV === 'production'
-          ? new UnconfiguredSmsProvider()
-          : new DevelopmentSmsProvider();
+        if (process.env.NODE_ENV === 'production') {
+          const {
+            ALIYUN_SMS_ACCESS_KEY_ID,
+            ALIYUN_SMS_ACCESS_KEY_SECRET,
+            ALIYUN_SMS_SIGN_NAME,
+            ALIYUN_SMS_TEMPLATE_CODE,
+          } = process.env;
+          if (
+            ALIYUN_SMS_ACCESS_KEY_ID &&
+            ALIYUN_SMS_ACCESS_KEY_SECRET &&
+            ALIYUN_SMS_SIGN_NAME &&
+            ALIYUN_SMS_TEMPLATE_CODE
+          ) {
+            return new AliyunSmsProvider({
+              accessKeyId: ALIYUN_SMS_ACCESS_KEY_ID,
+              accessKeySecret: ALIYUN_SMS_ACCESS_KEY_SECRET,
+              signName: ALIYUN_SMS_SIGN_NAME,
+              templateCode: ALIYUN_SMS_TEMPLATE_CODE,
+            });
+          }
+          return new UnconfiguredSmsProvider();
+        }
+        return new DevelopmentSmsProvider();
       },
     },
   ],

@@ -36,7 +36,7 @@ describe('InvitationsService', () => {
         create: jest.fn().mockResolvedValue({}),
       },
       membership: { findFirst: jest.fn().mockResolvedValue({ role: MembershipRole.CREATOR }) },
-      invitation: { create: invitationCreate },
+      invitation: { create: invitationCreate, findUnique: jest.fn().mockResolvedValue(null) },
       household: { update: jest.fn().mockResolvedValue({ changeSeq: 2n }) },
       changeEvent: { create: jest.fn().mockResolvedValue({}) },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
@@ -63,6 +63,9 @@ describe('InvitationsService', () => {
     expect(createData?.codeHash).not.toBe(response.code);
     if (typeof response.token !== 'string') throw new Error('Invitation token must be a string');
     expect(JSON.stringify(createData)).not.toContain(`"${response.token}"`);
+    const cache = JSON.stringify(transaction.idempotencyRequest.create.mock.calls);
+    expect(cache).not.toContain(response.token);
+    expect(cache).not.toContain(JSON.stringify(response.code));
   });
 
   it('atomically consumes a valid invitation and activates membership', async () => {

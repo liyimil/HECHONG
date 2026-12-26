@@ -148,8 +148,8 @@ export class HouseholdsService {
         data: { revokedAt: requestedAt },
       });
       await transaction.notification.updateMany({
-        where: { householdId, status: 'SCHEDULED' },
-        data: { status: 'CANCELED', canceledAt: requestedAt },
+        where: { householdId, status: { in: ['SCHEDULED', 'CLAIMED'] } },
+        data: { status: 'CANCELED', canceledAt: requestedAt, claimId: null },
       });
       await transaction.membership.updateMany({
         where: { householdId, status: MembershipStatus.ACTIVE },

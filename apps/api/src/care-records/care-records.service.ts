@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -13,11 +14,14 @@ import {
   MembershipStatus,
   Prisma,
   PrismaService,
+  TaskRiskLevel,
 } from '@hepet/database';
 import type { CorrectCareRecordDto } from './dto/correct-care-record.dto';
 import type { RevokeCareRecordDto } from './dto/revoke-care-record.dto';
 
 const recordManagerRoles: MembershipRole[] = [MembershipRole.CREATOR, MembershipRole.ADMIN];
+// Five seconds of UI time plus bounded response and return-trip latency.
+const memberUndoWindowMs = 10_000;
 const correctableTypes: CareRecordType[] = [CareRecordType.COMPLETION, CareRecordType.CORRECTION];
 
 export interface RecordMutationResponse {
@@ -33,6 +37,7 @@ export interface RecordMutationResponse {
   };
   appendedRecord: {
     id: string;
+    actorUserId: string;
     type: CareRecordType;
     validity: CareRecordValidity;
     replacesRecordId: string;
@@ -53,7 +58,10 @@ export class CareRecordsService {
   ): Promise<RecordMutationResponse> {
     const requestHash = this.requestHash('REVOKE', householdId, recordId, input);
     return this.prisma.$transaction(async (transaction) => {
-      await this.requireManager(transaction, userId, householdId);
+      const role = await this.requireRole(transaction, userId, householdId);
+      if (!recordManagerRoles.includes(role) && role !== MembershipRole.MEMBER) {
+        throw new ForbiddenException('Current role cannot revoke records');
+      }
       const prior = await this.findPrior(transaction, userId, input.requestId, requestHash);
       if (prior) return prior;
       const original = await transaction.careRecord.findFirst({
@@ -61,6 +69,23 @@ export class CareRecordsService {
         include: { task: true },
       });
       if (!original) throw new NotFoundException('Care record does not exist');
+      if (role === MembershipRole.MEMBER) {
+        const age = Date.now() - original.createdAt.getTime();
+        if (
+          original.actorUserId !== userId ||
+          original.type !== CareRecordType.COMPLETION ||
+          original.task.riskLevel === TaskRiskLevel.HIGH ||
+          original.source !== 'APP' ||
+          input.reasonCode !== 'NOT_PERFORMED' ||
+          age < 0 ||
+          age > memberUndoWindowMs
+        ) {
+          throw new ForbiddenException({
+            code: 'QUICK_UNDO_NOT_ALLOWED',
+            message: '请联系家庭管理员核实并撤销记录。',
+          });
+        }
+      }
       if (!correctableTypes.includes(original.type)) {
         throw new ConflictException({
           code: 'RECORD_NOT_REVOCABLE',
@@ -77,6 +102,8 @@ export class CareRecordsService {
         data: { validity: CareRecordValidity.REVOKED },
       });
       if (recordUpdate.count !== 1) {
+        const raced = await this.findPrior(transaction, userId, input.requestId, requestHash);
+        if (raced) return raced;
         throw new ConflictException({
           code: 'RECORD_NOT_VALID',
           message: 'Only a currently valid record can be revoked',
@@ -132,11 +159,21 @@ export class CareRecordsService {
     recordId: string,
     input: CorrectCareRecordDto,
   ): Promise<RecordMutationResponse> {
+    const correctedAt = new Date(input.performedAt);
     const requestHash = this.requestHash('CORRECT', householdId, recordId, input);
     return this.prisma.$transaction(async (transaction) => {
-      await this.requireManager(transaction, userId, householdId);
+      const role = await this.requireRole(transaction, userId, householdId);
+      if (!recordManagerRoles.includes(role)) {
+        throw new ForbiddenException('Current role cannot correct records');
+      }
       const prior = await this.findPrior(transaction, userId, input.requestId, requestHash);
       if (prior) return prior;
+      if (correctedAt.getTime() > Date.now()) {
+        throw new BadRequestException({
+          code: 'CARE_RECORD_TIME_IN_FUTURE',
+          message: 'Corrected care record time cannot be in the future',
+        });
+      }
       const original = await transaction.careRecord.findFirst({
         where: { id: recordId, task: { householdId } },
         include: { task: true },
@@ -148,6 +185,12 @@ export class CareRecordsService {
           message: 'Only a completion fact can be corrected',
         });
       }
+      const correctedActorUserId = await this.correctedActorUserId(
+        transaction,
+        householdId,
+        original.actorUserId,
+        input,
+      );
 
       const recordUpdate = await transaction.careRecord.updateMany({
         where: {
@@ -158,12 +201,18 @@ export class CareRecordsService {
         data: { validity: CareRecordValidity.SUPERSEDED },
       });
       if (recordUpdate.count !== 1) {
+        const racedRequest = await this.findPrior(
+          transaction,
+          userId,
+          input.requestId,
+          requestHash,
+        );
+        if (racedRequest) return racedRequest;
         throw new ConflictException({
           code: 'RECORD_NOT_VALID',
           message: 'Only a currently valid record can be corrected',
         });
       }
-      const correctedAt = new Date(input.performedAt);
       const taskUpdate = await transaction.careTask.updateMany({
         where: { id: original.taskId, version: input.expectedTaskVersion },
         data: {
@@ -181,7 +230,7 @@ export class CareRecordsService {
       const appended = await transaction.careRecord.create({
         data: {
           taskId: original.taskId,
-          actorUserId: userId,
+          actorUserId: correctedActorUserId,
           type: CareRecordType.CORRECTION,
           performedAt: correctedAt,
           source: input.source,
@@ -206,19 +255,17 @@ export class CareRecordsService {
     });
   }
 
-  private async requireManager(
+  private async requireRole(
     transaction: Prisma.TransactionClient,
     userId: string,
     householdId: string,
-  ): Promise<void> {
+  ): Promise<MembershipRole> {
     const membership = await transaction.membership.findFirst({
       where: { userId, householdId, status: MembershipStatus.ACTIVE },
       select: { role: true },
     });
     if (!membership) throw new NotFoundException('Household does not exist or is not visible');
-    if (!recordManagerRoles.includes(membership.role)) {
-      throw new ForbiddenException('Current role cannot revoke or correct records');
-    }
+    return membership.role;
   }
 
   private openStatus(
@@ -228,6 +275,36 @@ export class CareRecordsService {
     if (now < task.scheduledStartAt) return CareTaskStatus.SCHEDULED;
     if (now <= task.scheduledEndAt) return CareTaskStatus.ACTIVE;
     return CareTaskStatus.OVERDUE;
+  }
+
+  private async correctedActorUserId(
+    transaction: Prisma.TransactionClient,
+    householdId: string,
+    originalActorUserId: string,
+    input: CorrectCareRecordDto,
+  ): Promise<string> {
+    if (input.reasonCode !== 'WRONG_ACTOR') return originalActorUserId;
+    if (!input.performedByUserId) {
+      throw new BadRequestException({
+        code: 'CORRECTED_ACTOR_REQUIRED',
+        message: 'A corrected executor is required for WRONG_ACTOR',
+      });
+    }
+    const membership = await transaction.membership.findFirst({
+      where: {
+        householdId,
+        userId: input.performedByUserId,
+        status: MembershipStatus.ACTIVE,
+      },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new NotFoundException({
+        code: 'CORRECTED_ACTOR_NOT_ACTIVE',
+        message: 'Corrected executor is not an active household member',
+      });
+    }
+    return input.performedByUserId;
   }
 
   private async findPrior(
@@ -270,6 +347,7 @@ export class CareRecordsService {
     originalValidity: CareRecordValidity,
     appended: {
       id: string;
+      actorUserId: string;
       type: CareRecordType;
       validity: CareRecordValidity;
       replacesRecordId: string | null;
@@ -289,6 +367,7 @@ export class CareRecordsService {
       originalRecord: { id: originalRecordId, validity: originalValidity },
       appendedRecord: {
         id: appended.id,
+        actorUserId: appended.actorUserId,
         type: appended.type,
         validity: appended.validity,
         replacesRecordId: appended.replacesRecordId,

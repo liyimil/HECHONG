@@ -9,6 +9,113 @@ import {
 import { NotificationSchedulerService } from './notification-scheduler.service';
 
 describe('NotificationSchedulerService', () => {
+  it.each([
+    ['08:02', 5, ['OVERDUE', 'ESCALATION']],
+    ['09:15', 5, ['ESCALATION']],
+    ['09:31', 5, []],
+    ['07:30', 0, ['DUE', 'OVERDUE', 'ESCALATION']],
+  ] as const)('rebuilds only unsent stages after undo at %s', async (time, lead, expected) => {
+    const createdAt = new Date(`2026-07-18T${time}:00Z`);
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'task',
+        householdId: 'home',
+        petId: 'pet',
+        version: 5,
+        assignmentMode: TaskAssignmentMode.EVERYONE,
+        assigneeUserIds: [],
+        scheduledStartAt: new Date('2026-07-18T08:00:00Z'),
+        scheduledEndAt: new Date('2026-07-18T09:00:00Z'),
+        records: [{ createdAt }],
+        plan: { reminderRule: { upcomingMinutes: lead } },
+      },
+    ]);
+    const stages: string[] = [];
+    const scheduler = new NotificationSchedulerService({
+      careTask: { findMany },
+      membership: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ householdId: 'home', userId: 'user', role: MembershipRole.ADMIN }]),
+      },
+      notification: {
+        createMany: ({ data }: { data: Array<{ type: string; scheduledAt: Date }> }) => {
+          for (const row of data) {
+            expect(row.scheduledAt.getTime()).toBeGreaterThan(createdAt.getTime());
+            stages.push(row.type);
+          }
+          return { count: data.length };
+        },
+      },
+    } as unknown as PrismaService);
+    await scheduler.rebuild(new Date('2026-07-18T09:32:00Z'));
+    expect(stages).toEqual(expected);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          records: expect.objectContaining({
+            where: { type: 'REVOCATION' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('picks up a move on the next poll and excludes elapsed reminders', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 'task',
+          householdId: 'home',
+          petId: 'pet',
+          version: 4,
+          assignmentMode: TaskAssignmentMode.EVERYONE,
+          assigneeUserIds: [],
+          scheduledStartAt: new Date('2026-07-18T08:00:00Z'),
+          scheduledEndAt: new Date('2026-07-18T09:00:00Z'),
+          manuallyEditedAt: new Date('2026-07-18T07:59:05Z'),
+          records: [],
+          plan: { reminderRule: {} },
+        },
+      ]);
+    const createMany = jest.fn().mockResolvedValue({ count: 2 });
+    const scheduler = new NotificationSchedulerService({
+      careTask: { findMany },
+      membership: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { householdId: 'home', userId: 'user', role: MembershipRole.MEMBER },
+          ]),
+      },
+      notification: { createMany },
+    } as unknown as PrismaService);
+    await scheduler.rebuild(new Date('2026-07-18T07:59:00Z'));
+    await scheduler.rebuild(new Date('2026-07-18T07:59:20Z'), true);
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ updatedAt: { gte: new Date('2026-07-18T07:58:40Z') } }),
+      }),
+    );
+    expect(createMany).toHaveBeenCalledWith({
+      skipDuplicates: true,
+      data: [
+        expect.objectContaining({
+          type: 'DUE',
+          payload: expect.objectContaining({ taskVersion: 4 }),
+        }),
+        expect.objectContaining({
+          type: 'OVERDUE',
+          payload: expect.objectContaining({ taskVersion: 4 }),
+        }),
+      ],
+    });
+  });
+
   it('routes normal reminders to the primary and escalation to backup plus administrators', async () => {
     const primary = '11111111-1111-4111-8111-111111111111';
     const backup = '22222222-2222-4222-8222-222222222222';
@@ -39,6 +146,7 @@ describe('NotificationSchedulerService', () => {
             version: 3,
             completedAt: null,
             manuallyEditedAt: null,
+            records: [],
             createdAt: new Date(),
             updatedAt: new Date(),
             plan: {

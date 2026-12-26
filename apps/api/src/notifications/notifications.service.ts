@@ -183,7 +183,17 @@ export class NotificationsService {
         }
         return prior.responseBody;
       }
-      if (!notification.task || terminalTaskStatuses.includes(notification.task.status)) {
+      const payload = notification.payload;
+      const version =
+        payload && typeof payload === 'object' && !Array.isArray(payload)
+          ? payload.taskVersion
+          : undefined;
+      if (
+        !notification.task ||
+        terminalTaskStatuses.includes(notification.task.status) ||
+        notification.status === NotificationStatus.CANCELED ||
+        (typeof version === 'number' && version !== notification.task.version)
+      ) {
         throw new ConflictException({
           code: 'TASK_NOT_REMINDABLE',
           message: 'The task no longer needs a reminder',

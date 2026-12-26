@@ -107,6 +107,8 @@ class _TimelineTile extends StatelessWidget {
     final action = switch (item.action) {
       'CARE_TASK_COMPLETED' || 'TASK_COMPLETED' => '完成了',
       'CARE_TASK_SKIPPED' => '跳过了',
+      'CARE_TASK_OVERRIDDEN' => '修改了本次任务',
+      'CARE_TASK_CANCELED' => '取消了本次任务',
       'CARE_RECORD_REVOKED' || 'TASK_COMPLETION_REVOKED' => '撤销了',
       'CARE_RECORD_CORRECTED' => '纠正了',
       'CARE_TASK_EXTRA_EXECUTION_RECORDED' => '额外执行了',

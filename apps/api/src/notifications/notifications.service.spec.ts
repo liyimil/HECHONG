@@ -2,6 +2,33 @@ import { PrismaService } from '@hepet/database';
 import { NotificationsService } from './notifications.service';
 
 describe('NotificationsService', () => {
+  it('rejects snooze from a notification sent before a one-off move', async () => {
+    const transaction = {
+      notification: {
+        findFirst: jest.fn().mockResolvedValue({
+          householdId: 'home',
+          status: 'SENT',
+          payload: { taskVersion: 1 },
+          task: { status: 'SCHEDULED', version: 2 },
+        }),
+        create: jest.fn(),
+      },
+      membership: { findFirst: jest.fn().mockResolvedValue({ id: 'member' }) },
+      idempotencyRequest: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const prisma = {
+      $transaction: (callback: (value: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+    } as unknown as PrismaService;
+    await expect(
+      new NotificationsService(prisma).snooze('user', 'old', {
+        requestId: 'request',
+        minutes: 10,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'TASK_NOT_REMINDABLE' } });
+    expect(transaction.notification.create).not.toHaveBeenCalled();
+  });
+
   it('creates a deterministic pet and task-type preference scope with audit and sync events', async () => {
     const userId = '11111111-1111-4111-8111-111111111111';
     const householdId = '22222222-2222-4222-8222-222222222222';

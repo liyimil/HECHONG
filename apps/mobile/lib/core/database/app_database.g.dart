@@ -800,6 +800,17 @@ class $LocalTasksTable extends LocalTasks
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _medicationSnapshotJsonMeta =
+      const VerificationMeta('medicationSnapshotJson');
+  @override
+  late final GeneratedColumn<String> medicationSnapshotJson =
+      GeneratedColumn<String>(
+        'medication_snapshot_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
   @override
   late final GeneratedColumn<String> status = GeneratedColumn<String>(
@@ -866,6 +877,17 @@ class $LocalTasksTable extends LocalTasks
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _latestRecordTypeMeta = const VerificationMeta(
+    'latestRecordType',
+  );
+  @override
+  late final GeneratedColumn<String> latestRecordType = GeneratedColumn<String>(
+    'latest_record_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _actorNameMeta = const VerificationMeta(
     'actorName',
   );
@@ -888,6 +910,51 @@ class $LocalTasksTable extends LocalTasks
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _primaryRecordIdMeta = const VerificationMeta(
+    'primaryRecordId',
+  );
+  @override
+  late final GeneratedColumn<String> primaryRecordId = GeneratedColumn<String>(
+    'primary_record_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _primaryRecordTypeMeta = const VerificationMeta(
+    'primaryRecordType',
+  );
+  @override
+  late final GeneratedColumn<String> primaryRecordType =
+      GeneratedColumn<String>(
+        'primary_record_type',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _primaryActorNameMeta = const VerificationMeta(
+    'primaryActorName',
+  );
+  @override
+  late final GeneratedColumn<String> primaryActorName = GeneratedColumn<String>(
+    'primary_actor_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _primaryPerformedAtMeta =
+      const VerificationMeta('primaryPerformedAt');
+  @override
+  late final GeneratedColumn<DateTime> primaryPerformedAt =
+      GeneratedColumn<DateTime>(
+        'primary_performed_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _pendingSyncMeta = const VerificationMeta(
     'pendingSync',
   );
@@ -923,14 +990,20 @@ class $LocalTasksTable extends LocalTasks
     name,
     taskType,
     riskLevel,
+    medicationSnapshotJson,
     status,
     displayStatus,
     version,
     scheduledStartAt,
     scheduledEndAt,
     latestRecordId,
+    latestRecordType,
     actorName,
     performedAt,
+    primaryRecordId,
+    primaryRecordType,
+    primaryActorName,
+    primaryPerformedAt,
     pendingSync,
     cachedAt,
   ];
@@ -1002,6 +1075,15 @@ class $LocalTasksTable extends LocalTasks
     } else if (isInserting) {
       context.missing(_riskLevelMeta);
     }
+    if (data.containsKey('medication_snapshot_json')) {
+      context.handle(
+        _medicationSnapshotJsonMeta,
+        medicationSnapshotJson.isAcceptableOrUnknown(
+          data['medication_snapshot_json']!,
+          _medicationSnapshotJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('status')) {
       context.handle(
         _statusMeta,
@@ -1060,6 +1142,15 @@ class $LocalTasksTable extends LocalTasks
         ),
       );
     }
+    if (data.containsKey('latest_record_type')) {
+      context.handle(
+        _latestRecordTypeMeta,
+        latestRecordType.isAcceptableOrUnknown(
+          data['latest_record_type']!,
+          _latestRecordTypeMeta,
+        ),
+      );
+    }
     if (data.containsKey('actor_name')) {
       context.handle(
         _actorNameMeta,
@@ -1072,6 +1163,42 @@ class $LocalTasksTable extends LocalTasks
         performedAt.isAcceptableOrUnknown(
           data['performed_at']!,
           _performedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('primary_record_id')) {
+      context.handle(
+        _primaryRecordIdMeta,
+        primaryRecordId.isAcceptableOrUnknown(
+          data['primary_record_id']!,
+          _primaryRecordIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('primary_record_type')) {
+      context.handle(
+        _primaryRecordTypeMeta,
+        primaryRecordType.isAcceptableOrUnknown(
+          data['primary_record_type']!,
+          _primaryRecordTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('primary_actor_name')) {
+      context.handle(
+        _primaryActorNameMeta,
+        primaryActorName.isAcceptableOrUnknown(
+          data['primary_actor_name']!,
+          _primaryActorNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('primary_performed_at')) {
+      context.handle(
+        _primaryPerformedAtMeta,
+        primaryPerformedAt.isAcceptableOrUnknown(
+          data['primary_performed_at']!,
+          _primaryPerformedAtMeta,
         ),
       );
     }
@@ -1129,6 +1256,10 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.string,
         data['${effectivePrefix}risk_level'],
       )!,
+      medicationSnapshotJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}medication_snapshot_json'],
+      ),
       status: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}status'],
@@ -1153,6 +1284,10 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.string,
         data['${effectivePrefix}latest_record_id'],
       ),
+      latestRecordType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}latest_record_type'],
+      ),
       actorName: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}actor_name'],
@@ -1160,6 +1295,22 @@ class $LocalTasksTable extends LocalTasks
       performedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}performed_at'],
+      ),
+      primaryRecordId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}primary_record_id'],
+      ),
+      primaryRecordType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}primary_record_type'],
+      ),
+      primaryActorName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}primary_actor_name'],
+      ),
+      primaryPerformedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}primary_performed_at'],
       ),
       pendingSync: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
@@ -1186,14 +1337,20 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   final String name;
   final String taskType;
   final String riskLevel;
+  final String? medicationSnapshotJson;
   final String status;
   final String displayStatus;
   final int version;
   final DateTime scheduledStartAt;
   final DateTime scheduledEndAt;
   final String? latestRecordId;
+  final String? latestRecordType;
   final String? actorName;
   final DateTime? performedAt;
+  final String? primaryRecordId;
+  final String? primaryRecordType;
+  final String? primaryActorName;
+  final DateTime? primaryPerformedAt;
   final bool pendingSync;
   final DateTime cachedAt;
   const LocalTask({
@@ -1204,14 +1361,20 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     required this.name,
     required this.taskType,
     required this.riskLevel,
+    this.medicationSnapshotJson,
     required this.status,
     required this.displayStatus,
     required this.version,
     required this.scheduledStartAt,
     required this.scheduledEndAt,
     this.latestRecordId,
+    this.latestRecordType,
     this.actorName,
     this.performedAt,
+    this.primaryRecordId,
+    this.primaryRecordType,
+    this.primaryActorName,
+    this.primaryPerformedAt,
     required this.pendingSync,
     required this.cachedAt,
   });
@@ -1225,6 +1388,11 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     map['name'] = Variable<String>(name);
     map['task_type'] = Variable<String>(taskType);
     map['risk_level'] = Variable<String>(riskLevel);
+    if (!nullToAbsent || medicationSnapshotJson != null) {
+      map['medication_snapshot_json'] = Variable<String>(
+        medicationSnapshotJson,
+      );
+    }
     map['status'] = Variable<String>(status);
     map['display_status'] = Variable<String>(displayStatus);
     map['version'] = Variable<int>(version);
@@ -1233,11 +1401,26 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     if (!nullToAbsent || latestRecordId != null) {
       map['latest_record_id'] = Variable<String>(latestRecordId);
     }
+    if (!nullToAbsent || latestRecordType != null) {
+      map['latest_record_type'] = Variable<String>(latestRecordType);
+    }
     if (!nullToAbsent || actorName != null) {
       map['actor_name'] = Variable<String>(actorName);
     }
     if (!nullToAbsent || performedAt != null) {
       map['performed_at'] = Variable<DateTime>(performedAt);
+    }
+    if (!nullToAbsent || primaryRecordId != null) {
+      map['primary_record_id'] = Variable<String>(primaryRecordId);
+    }
+    if (!nullToAbsent || primaryRecordType != null) {
+      map['primary_record_type'] = Variable<String>(primaryRecordType);
+    }
+    if (!nullToAbsent || primaryActorName != null) {
+      map['primary_actor_name'] = Variable<String>(primaryActorName);
+    }
+    if (!nullToAbsent || primaryPerformedAt != null) {
+      map['primary_performed_at'] = Variable<DateTime>(primaryPerformedAt);
     }
     map['pending_sync'] = Variable<bool>(pendingSync);
     map['cached_at'] = Variable<DateTime>(cachedAt);
@@ -1253,6 +1436,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       name: Value(name),
       taskType: Value(taskType),
       riskLevel: Value(riskLevel),
+      medicationSnapshotJson: medicationSnapshotJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(medicationSnapshotJson),
       status: Value(status),
       displayStatus: Value(displayStatus),
       version: Value(version),
@@ -1261,12 +1447,27 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       latestRecordId: latestRecordId == null && nullToAbsent
           ? const Value.absent()
           : Value(latestRecordId),
+      latestRecordType: latestRecordType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(latestRecordType),
       actorName: actorName == null && nullToAbsent
           ? const Value.absent()
           : Value(actorName),
       performedAt: performedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(performedAt),
+      primaryRecordId: primaryRecordId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(primaryRecordId),
+      primaryRecordType: primaryRecordType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(primaryRecordType),
+      primaryActorName: primaryActorName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(primaryActorName),
+      primaryPerformedAt: primaryPerformedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(primaryPerformedAt),
       pendingSync: Value(pendingSync),
       cachedAt: Value(cachedAt),
     );
@@ -1285,14 +1486,26 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       name: serializer.fromJson<String>(json['name']),
       taskType: serializer.fromJson<String>(json['taskType']),
       riskLevel: serializer.fromJson<String>(json['riskLevel']),
+      medicationSnapshotJson: serializer.fromJson<String?>(
+        json['medicationSnapshotJson'],
+      ),
       status: serializer.fromJson<String>(json['status']),
       displayStatus: serializer.fromJson<String>(json['displayStatus']),
       version: serializer.fromJson<int>(json['version']),
       scheduledStartAt: serializer.fromJson<DateTime>(json['scheduledStartAt']),
       scheduledEndAt: serializer.fromJson<DateTime>(json['scheduledEndAt']),
       latestRecordId: serializer.fromJson<String?>(json['latestRecordId']),
+      latestRecordType: serializer.fromJson<String?>(json['latestRecordType']),
       actorName: serializer.fromJson<String?>(json['actorName']),
       performedAt: serializer.fromJson<DateTime?>(json['performedAt']),
+      primaryRecordId: serializer.fromJson<String?>(json['primaryRecordId']),
+      primaryRecordType: serializer.fromJson<String?>(
+        json['primaryRecordType'],
+      ),
+      primaryActorName: serializer.fromJson<String?>(json['primaryActorName']),
+      primaryPerformedAt: serializer.fromJson<DateTime?>(
+        json['primaryPerformedAt'],
+      ),
       pendingSync: serializer.fromJson<bool>(json['pendingSync']),
       cachedAt: serializer.fromJson<DateTime>(json['cachedAt']),
     );
@@ -1308,14 +1521,22 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       'name': serializer.toJson<String>(name),
       'taskType': serializer.toJson<String>(taskType),
       'riskLevel': serializer.toJson<String>(riskLevel),
+      'medicationSnapshotJson': serializer.toJson<String?>(
+        medicationSnapshotJson,
+      ),
       'status': serializer.toJson<String>(status),
       'displayStatus': serializer.toJson<String>(displayStatus),
       'version': serializer.toJson<int>(version),
       'scheduledStartAt': serializer.toJson<DateTime>(scheduledStartAt),
       'scheduledEndAt': serializer.toJson<DateTime>(scheduledEndAt),
       'latestRecordId': serializer.toJson<String?>(latestRecordId),
+      'latestRecordType': serializer.toJson<String?>(latestRecordType),
       'actorName': serializer.toJson<String?>(actorName),
       'performedAt': serializer.toJson<DateTime?>(performedAt),
+      'primaryRecordId': serializer.toJson<String?>(primaryRecordId),
+      'primaryRecordType': serializer.toJson<String?>(primaryRecordType),
+      'primaryActorName': serializer.toJson<String?>(primaryActorName),
+      'primaryPerformedAt': serializer.toJson<DateTime?>(primaryPerformedAt),
       'pendingSync': serializer.toJson<bool>(pendingSync),
       'cachedAt': serializer.toJson<DateTime>(cachedAt),
     };
@@ -1329,14 +1550,20 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     String? name,
     String? taskType,
     String? riskLevel,
+    Value<String?> medicationSnapshotJson = const Value.absent(),
     String? status,
     String? displayStatus,
     int? version,
     DateTime? scheduledStartAt,
     DateTime? scheduledEndAt,
     Value<String?> latestRecordId = const Value.absent(),
+    Value<String?> latestRecordType = const Value.absent(),
     Value<String?> actorName = const Value.absent(),
     Value<DateTime?> performedAt = const Value.absent(),
+    Value<String?> primaryRecordId = const Value.absent(),
+    Value<String?> primaryRecordType = const Value.absent(),
+    Value<String?> primaryActorName = const Value.absent(),
+    Value<DateTime?> primaryPerformedAt = const Value.absent(),
     bool? pendingSync,
     DateTime? cachedAt,
   }) => LocalTask(
@@ -1347,6 +1574,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     name: name ?? this.name,
     taskType: taskType ?? this.taskType,
     riskLevel: riskLevel ?? this.riskLevel,
+    medicationSnapshotJson: medicationSnapshotJson.present
+        ? medicationSnapshotJson.value
+        : this.medicationSnapshotJson,
     status: status ?? this.status,
     displayStatus: displayStatus ?? this.displayStatus,
     version: version ?? this.version,
@@ -1355,8 +1585,23 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     latestRecordId: latestRecordId.present
         ? latestRecordId.value
         : this.latestRecordId,
+    latestRecordType: latestRecordType.present
+        ? latestRecordType.value
+        : this.latestRecordType,
     actorName: actorName.present ? actorName.value : this.actorName,
     performedAt: performedAt.present ? performedAt.value : this.performedAt,
+    primaryRecordId: primaryRecordId.present
+        ? primaryRecordId.value
+        : this.primaryRecordId,
+    primaryRecordType: primaryRecordType.present
+        ? primaryRecordType.value
+        : this.primaryRecordType,
+    primaryActorName: primaryActorName.present
+        ? primaryActorName.value
+        : this.primaryActorName,
+    primaryPerformedAt: primaryPerformedAt.present
+        ? primaryPerformedAt.value
+        : this.primaryPerformedAt,
     pendingSync: pendingSync ?? this.pendingSync,
     cachedAt: cachedAt ?? this.cachedAt,
   );
@@ -1371,6 +1616,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       name: data.name.present ? data.name.value : this.name,
       taskType: data.taskType.present ? data.taskType.value : this.taskType,
       riskLevel: data.riskLevel.present ? data.riskLevel.value : this.riskLevel,
+      medicationSnapshotJson: data.medicationSnapshotJson.present
+          ? data.medicationSnapshotJson.value
+          : this.medicationSnapshotJson,
       status: data.status.present ? data.status.value : this.status,
       displayStatus: data.displayStatus.present
           ? data.displayStatus.value
@@ -1385,10 +1633,25 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       latestRecordId: data.latestRecordId.present
           ? data.latestRecordId.value
           : this.latestRecordId,
+      latestRecordType: data.latestRecordType.present
+          ? data.latestRecordType.value
+          : this.latestRecordType,
       actorName: data.actorName.present ? data.actorName.value : this.actorName,
       performedAt: data.performedAt.present
           ? data.performedAt.value
           : this.performedAt,
+      primaryRecordId: data.primaryRecordId.present
+          ? data.primaryRecordId.value
+          : this.primaryRecordId,
+      primaryRecordType: data.primaryRecordType.present
+          ? data.primaryRecordType.value
+          : this.primaryRecordType,
+      primaryActorName: data.primaryActorName.present
+          ? data.primaryActorName.value
+          : this.primaryActorName,
+      primaryPerformedAt: data.primaryPerformedAt.present
+          ? data.primaryPerformedAt.value
+          : this.primaryPerformedAt,
       pendingSync: data.pendingSync.present
           ? data.pendingSync.value
           : this.pendingSync,
@@ -1406,14 +1669,20 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           ..write('name: $name, ')
           ..write('taskType: $taskType, ')
           ..write('riskLevel: $riskLevel, ')
+          ..write('medicationSnapshotJson: $medicationSnapshotJson, ')
           ..write('status: $status, ')
           ..write('displayStatus: $displayStatus, ')
           ..write('version: $version, ')
           ..write('scheduledStartAt: $scheduledStartAt, ')
           ..write('scheduledEndAt: $scheduledEndAt, ')
           ..write('latestRecordId: $latestRecordId, ')
+          ..write('latestRecordType: $latestRecordType, ')
           ..write('actorName: $actorName, ')
           ..write('performedAt: $performedAt, ')
+          ..write('primaryRecordId: $primaryRecordId, ')
+          ..write('primaryRecordType: $primaryRecordType, ')
+          ..write('primaryActorName: $primaryActorName, ')
+          ..write('primaryPerformedAt: $primaryPerformedAt, ')
           ..write('pendingSync: $pendingSync, ')
           ..write('cachedAt: $cachedAt')
           ..write(')'))
@@ -1421,7 +1690,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     householdId,
     petId,
@@ -1429,17 +1698,23 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     name,
     taskType,
     riskLevel,
+    medicationSnapshotJson,
     status,
     displayStatus,
     version,
     scheduledStartAt,
     scheduledEndAt,
     latestRecordId,
+    latestRecordType,
     actorName,
     performedAt,
+    primaryRecordId,
+    primaryRecordType,
+    primaryActorName,
+    primaryPerformedAt,
     pendingSync,
     cachedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1451,14 +1726,20 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           other.name == this.name &&
           other.taskType == this.taskType &&
           other.riskLevel == this.riskLevel &&
+          other.medicationSnapshotJson == this.medicationSnapshotJson &&
           other.status == this.status &&
           other.displayStatus == this.displayStatus &&
           other.version == this.version &&
           other.scheduledStartAt == this.scheduledStartAt &&
           other.scheduledEndAt == this.scheduledEndAt &&
           other.latestRecordId == this.latestRecordId &&
+          other.latestRecordType == this.latestRecordType &&
           other.actorName == this.actorName &&
           other.performedAt == this.performedAt &&
+          other.primaryRecordId == this.primaryRecordId &&
+          other.primaryRecordType == this.primaryRecordType &&
+          other.primaryActorName == this.primaryActorName &&
+          other.primaryPerformedAt == this.primaryPerformedAt &&
           other.pendingSync == this.pendingSync &&
           other.cachedAt == this.cachedAt);
 }
@@ -1471,14 +1752,20 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<String> name;
   final Value<String> taskType;
   final Value<String> riskLevel;
+  final Value<String?> medicationSnapshotJson;
   final Value<String> status;
   final Value<String> displayStatus;
   final Value<int> version;
   final Value<DateTime> scheduledStartAt;
   final Value<DateTime> scheduledEndAt;
   final Value<String?> latestRecordId;
+  final Value<String?> latestRecordType;
   final Value<String?> actorName;
   final Value<DateTime?> performedAt;
+  final Value<String?> primaryRecordId;
+  final Value<String?> primaryRecordType;
+  final Value<String?> primaryActorName;
+  final Value<DateTime?> primaryPerformedAt;
   final Value<bool> pendingSync;
   final Value<DateTime> cachedAt;
   final Value<int> rowid;
@@ -1490,14 +1777,20 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.name = const Value.absent(),
     this.taskType = const Value.absent(),
     this.riskLevel = const Value.absent(),
+    this.medicationSnapshotJson = const Value.absent(),
     this.status = const Value.absent(),
     this.displayStatus = const Value.absent(),
     this.version = const Value.absent(),
     this.scheduledStartAt = const Value.absent(),
     this.scheduledEndAt = const Value.absent(),
     this.latestRecordId = const Value.absent(),
+    this.latestRecordType = const Value.absent(),
     this.actorName = const Value.absent(),
     this.performedAt = const Value.absent(),
+    this.primaryRecordId = const Value.absent(),
+    this.primaryRecordType = const Value.absent(),
+    this.primaryActorName = const Value.absent(),
+    this.primaryPerformedAt = const Value.absent(),
     this.pendingSync = const Value.absent(),
     this.cachedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1510,14 +1803,20 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     required String name,
     required String taskType,
     required String riskLevel,
+    this.medicationSnapshotJson = const Value.absent(),
     required String status,
     required String displayStatus,
     required int version,
     required DateTime scheduledStartAt,
     required DateTime scheduledEndAt,
     this.latestRecordId = const Value.absent(),
+    this.latestRecordType = const Value.absent(),
     this.actorName = const Value.absent(),
     this.performedAt = const Value.absent(),
+    this.primaryRecordId = const Value.absent(),
+    this.primaryRecordType = const Value.absent(),
+    this.primaryActorName = const Value.absent(),
+    this.primaryPerformedAt = const Value.absent(),
     this.pendingSync = const Value.absent(),
     required DateTime cachedAt,
     this.rowid = const Value.absent(),
@@ -1542,14 +1841,20 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Expression<String>? name,
     Expression<String>? taskType,
     Expression<String>? riskLevel,
+    Expression<String>? medicationSnapshotJson,
     Expression<String>? status,
     Expression<String>? displayStatus,
     Expression<int>? version,
     Expression<DateTime>? scheduledStartAt,
     Expression<DateTime>? scheduledEndAt,
     Expression<String>? latestRecordId,
+    Expression<String>? latestRecordType,
     Expression<String>? actorName,
     Expression<DateTime>? performedAt,
+    Expression<String>? primaryRecordId,
+    Expression<String>? primaryRecordType,
+    Expression<String>? primaryActorName,
+    Expression<DateTime>? primaryPerformedAt,
     Expression<bool>? pendingSync,
     Expression<DateTime>? cachedAt,
     Expression<int>? rowid,
@@ -1562,14 +1867,22 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       if (name != null) 'name': name,
       if (taskType != null) 'task_type': taskType,
       if (riskLevel != null) 'risk_level': riskLevel,
+      if (medicationSnapshotJson != null)
+        'medication_snapshot_json': medicationSnapshotJson,
       if (status != null) 'status': status,
       if (displayStatus != null) 'display_status': displayStatus,
       if (version != null) 'version': version,
       if (scheduledStartAt != null) 'scheduled_start_at': scheduledStartAt,
       if (scheduledEndAt != null) 'scheduled_end_at': scheduledEndAt,
       if (latestRecordId != null) 'latest_record_id': latestRecordId,
+      if (latestRecordType != null) 'latest_record_type': latestRecordType,
       if (actorName != null) 'actor_name': actorName,
       if (performedAt != null) 'performed_at': performedAt,
+      if (primaryRecordId != null) 'primary_record_id': primaryRecordId,
+      if (primaryRecordType != null) 'primary_record_type': primaryRecordType,
+      if (primaryActorName != null) 'primary_actor_name': primaryActorName,
+      if (primaryPerformedAt != null)
+        'primary_performed_at': primaryPerformedAt,
       if (pendingSync != null) 'pending_sync': pendingSync,
       if (cachedAt != null) 'cached_at': cachedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1584,14 +1897,20 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Value<String>? name,
     Value<String>? taskType,
     Value<String>? riskLevel,
+    Value<String?>? medicationSnapshotJson,
     Value<String>? status,
     Value<String>? displayStatus,
     Value<int>? version,
     Value<DateTime>? scheduledStartAt,
     Value<DateTime>? scheduledEndAt,
     Value<String?>? latestRecordId,
+    Value<String?>? latestRecordType,
     Value<String?>? actorName,
     Value<DateTime?>? performedAt,
+    Value<String?>? primaryRecordId,
+    Value<String?>? primaryRecordType,
+    Value<String?>? primaryActorName,
+    Value<DateTime?>? primaryPerformedAt,
     Value<bool>? pendingSync,
     Value<DateTime>? cachedAt,
     Value<int>? rowid,
@@ -1604,14 +1923,21 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       name: name ?? this.name,
       taskType: taskType ?? this.taskType,
       riskLevel: riskLevel ?? this.riskLevel,
+      medicationSnapshotJson:
+          medicationSnapshotJson ?? this.medicationSnapshotJson,
       status: status ?? this.status,
       displayStatus: displayStatus ?? this.displayStatus,
       version: version ?? this.version,
       scheduledStartAt: scheduledStartAt ?? this.scheduledStartAt,
       scheduledEndAt: scheduledEndAt ?? this.scheduledEndAt,
       latestRecordId: latestRecordId ?? this.latestRecordId,
+      latestRecordType: latestRecordType ?? this.latestRecordType,
       actorName: actorName ?? this.actorName,
       performedAt: performedAt ?? this.performedAt,
+      primaryRecordId: primaryRecordId ?? this.primaryRecordId,
+      primaryRecordType: primaryRecordType ?? this.primaryRecordType,
+      primaryActorName: primaryActorName ?? this.primaryActorName,
+      primaryPerformedAt: primaryPerformedAt ?? this.primaryPerformedAt,
       pendingSync: pendingSync ?? this.pendingSync,
       cachedAt: cachedAt ?? this.cachedAt,
       rowid: rowid ?? this.rowid,
@@ -1642,6 +1968,11 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     if (riskLevel.present) {
       map['risk_level'] = Variable<String>(riskLevel.value);
     }
+    if (medicationSnapshotJson.present) {
+      map['medication_snapshot_json'] = Variable<String>(
+        medicationSnapshotJson.value,
+      );
+    }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
@@ -1660,11 +1991,28 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     if (latestRecordId.present) {
       map['latest_record_id'] = Variable<String>(latestRecordId.value);
     }
+    if (latestRecordType.present) {
+      map['latest_record_type'] = Variable<String>(latestRecordType.value);
+    }
     if (actorName.present) {
       map['actor_name'] = Variable<String>(actorName.value);
     }
     if (performedAt.present) {
       map['performed_at'] = Variable<DateTime>(performedAt.value);
+    }
+    if (primaryRecordId.present) {
+      map['primary_record_id'] = Variable<String>(primaryRecordId.value);
+    }
+    if (primaryRecordType.present) {
+      map['primary_record_type'] = Variable<String>(primaryRecordType.value);
+    }
+    if (primaryActorName.present) {
+      map['primary_actor_name'] = Variable<String>(primaryActorName.value);
+    }
+    if (primaryPerformedAt.present) {
+      map['primary_performed_at'] = Variable<DateTime>(
+        primaryPerformedAt.value,
+      );
     }
     if (pendingSync.present) {
       map['pending_sync'] = Variable<bool>(pendingSync.value);
@@ -1688,14 +2036,20 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
           ..write('name: $name, ')
           ..write('taskType: $taskType, ')
           ..write('riskLevel: $riskLevel, ')
+          ..write('medicationSnapshotJson: $medicationSnapshotJson, ')
           ..write('status: $status, ')
           ..write('displayStatus: $displayStatus, ')
           ..write('version: $version, ')
           ..write('scheduledStartAt: $scheduledStartAt, ')
           ..write('scheduledEndAt: $scheduledEndAt, ')
           ..write('latestRecordId: $latestRecordId, ')
+          ..write('latestRecordType: $latestRecordType, ')
           ..write('actorName: $actorName, ')
           ..write('performedAt: $performedAt, ')
+          ..write('primaryRecordId: $primaryRecordId, ')
+          ..write('primaryRecordType: $primaryRecordType, ')
+          ..write('primaryActorName: $primaryActorName, ')
+          ..write('primaryPerformedAt: $primaryPerformedAt, ')
           ..write('pendingSync: $pendingSync, ')
           ..write('cachedAt: $cachedAt, ')
           ..write('rowid: $rowid')
@@ -3802,14 +4156,20 @@ typedef $$LocalTasksTableCreateCompanionBuilder =
       required String name,
       required String taskType,
       required String riskLevel,
+      Value<String?> medicationSnapshotJson,
       required String status,
       required String displayStatus,
       required int version,
       required DateTime scheduledStartAt,
       required DateTime scheduledEndAt,
       Value<String?> latestRecordId,
+      Value<String?> latestRecordType,
       Value<String?> actorName,
       Value<DateTime?> performedAt,
+      Value<String?> primaryRecordId,
+      Value<String?> primaryRecordType,
+      Value<String?> primaryActorName,
+      Value<DateTime?> primaryPerformedAt,
       Value<bool> pendingSync,
       required DateTime cachedAt,
       Value<int> rowid,
@@ -3823,14 +4183,20 @@ typedef $$LocalTasksTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String> taskType,
       Value<String> riskLevel,
+      Value<String?> medicationSnapshotJson,
       Value<String> status,
       Value<String> displayStatus,
       Value<int> version,
       Value<DateTime> scheduledStartAt,
       Value<DateTime> scheduledEndAt,
       Value<String?> latestRecordId,
+      Value<String?> latestRecordType,
       Value<String?> actorName,
       Value<DateTime?> performedAt,
+      Value<String?> primaryRecordId,
+      Value<String?> primaryRecordType,
+      Value<String?> primaryActorName,
+      Value<DateTime?> primaryPerformedAt,
       Value<bool> pendingSync,
       Value<DateTime> cachedAt,
       Value<int> rowid,
@@ -3880,6 +4246,11 @@ class $$LocalTasksTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get medicationSnapshotJson => $composableBuilder(
+    column: $table.medicationSnapshotJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get status => $composableBuilder(
     column: $table.status,
     builder: (column) => ColumnFilters(column),
@@ -3910,6 +4281,11 @@ class $$LocalTasksTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get latestRecordType => $composableBuilder(
+    column: $table.latestRecordType,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get actorName => $composableBuilder(
     column: $table.actorName,
     builder: (column) => ColumnFilters(column),
@@ -3917,6 +4293,26 @@ class $$LocalTasksTableFilterComposer
 
   ColumnFilters<DateTime> get performedAt => $composableBuilder(
     column: $table.performedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get primaryRecordId => $composableBuilder(
+    column: $table.primaryRecordId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get primaryRecordType => $composableBuilder(
+    column: $table.primaryRecordType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get primaryActorName => $composableBuilder(
+    column: $table.primaryActorName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get primaryPerformedAt => $composableBuilder(
+    column: $table.primaryPerformedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3975,6 +4371,11 @@ class $$LocalTasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get medicationSnapshotJson => $composableBuilder(
+    column: $table.medicationSnapshotJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get status => $composableBuilder(
     column: $table.status,
     builder: (column) => ColumnOrderings(column),
@@ -4005,6 +4406,11 @@ class $$LocalTasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get latestRecordType => $composableBuilder(
+    column: $table.latestRecordType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get actorName => $composableBuilder(
     column: $table.actorName,
     builder: (column) => ColumnOrderings(column),
@@ -4012,6 +4418,26 @@ class $$LocalTasksTableOrderingComposer
 
   ColumnOrderings<DateTime> get performedAt => $composableBuilder(
     column: $table.performedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get primaryRecordId => $composableBuilder(
+    column: $table.primaryRecordId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get primaryRecordType => $composableBuilder(
+    column: $table.primaryRecordType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get primaryActorName => $composableBuilder(
+    column: $table.primaryActorName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get primaryPerformedAt => $composableBuilder(
+    column: $table.primaryPerformedAt,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4058,6 +4484,11 @@ class $$LocalTasksTableAnnotationComposer
   GeneratedColumn<String> get riskLevel =>
       $composableBuilder(column: $table.riskLevel, builder: (column) => column);
 
+  GeneratedColumn<String> get medicationSnapshotJson => $composableBuilder(
+    column: $table.medicationSnapshotJson,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
@@ -4084,11 +4515,36 @@ class $$LocalTasksTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get latestRecordType => $composableBuilder(
+    column: $table.latestRecordType,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get actorName =>
       $composableBuilder(column: $table.actorName, builder: (column) => column);
 
   GeneratedColumn<DateTime> get performedAt => $composableBuilder(
     column: $table.performedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get primaryRecordId => $composableBuilder(
+    column: $table.primaryRecordId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get primaryRecordType => $composableBuilder(
+    column: $table.primaryRecordType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get primaryActorName => $composableBuilder(
+    column: $table.primaryActorName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get primaryPerformedAt => $composableBuilder(
+    column: $table.primaryPerformedAt,
     builder: (column) => column,
   );
 
@@ -4139,14 +4595,20 @@ class $$LocalTasksTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> taskType = const Value.absent(),
                 Value<String> riskLevel = const Value.absent(),
+                Value<String?> medicationSnapshotJson = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String> displayStatus = const Value.absent(),
                 Value<int> version = const Value.absent(),
                 Value<DateTime> scheduledStartAt = const Value.absent(),
                 Value<DateTime> scheduledEndAt = const Value.absent(),
                 Value<String?> latestRecordId = const Value.absent(),
+                Value<String?> latestRecordType = const Value.absent(),
                 Value<String?> actorName = const Value.absent(),
                 Value<DateTime?> performedAt = const Value.absent(),
+                Value<String?> primaryRecordId = const Value.absent(),
+                Value<String?> primaryRecordType = const Value.absent(),
+                Value<String?> primaryActorName = const Value.absent(),
+                Value<DateTime?> primaryPerformedAt = const Value.absent(),
                 Value<bool> pendingSync = const Value.absent(),
                 Value<DateTime> cachedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4158,14 +4620,20 @@ class $$LocalTasksTableTableManager
                 name: name,
                 taskType: taskType,
                 riskLevel: riskLevel,
+                medicationSnapshotJson: medicationSnapshotJson,
                 status: status,
                 displayStatus: displayStatus,
                 version: version,
                 scheduledStartAt: scheduledStartAt,
                 scheduledEndAt: scheduledEndAt,
                 latestRecordId: latestRecordId,
+                latestRecordType: latestRecordType,
                 actorName: actorName,
                 performedAt: performedAt,
+                primaryRecordId: primaryRecordId,
+                primaryRecordType: primaryRecordType,
+                primaryActorName: primaryActorName,
+                primaryPerformedAt: primaryPerformedAt,
                 pendingSync: pendingSync,
                 cachedAt: cachedAt,
                 rowid: rowid,
@@ -4179,14 +4647,20 @@ class $$LocalTasksTableTableManager
                 required String name,
                 required String taskType,
                 required String riskLevel,
+                Value<String?> medicationSnapshotJson = const Value.absent(),
                 required String status,
                 required String displayStatus,
                 required int version,
                 required DateTime scheduledStartAt,
                 required DateTime scheduledEndAt,
                 Value<String?> latestRecordId = const Value.absent(),
+                Value<String?> latestRecordType = const Value.absent(),
                 Value<String?> actorName = const Value.absent(),
                 Value<DateTime?> performedAt = const Value.absent(),
+                Value<String?> primaryRecordId = const Value.absent(),
+                Value<String?> primaryRecordType = const Value.absent(),
+                Value<String?> primaryActorName = const Value.absent(),
+                Value<DateTime?> primaryPerformedAt = const Value.absent(),
                 Value<bool> pendingSync = const Value.absent(),
                 required DateTime cachedAt,
                 Value<int> rowid = const Value.absent(),
@@ -4198,14 +4672,20 @@ class $$LocalTasksTableTableManager
                 name: name,
                 taskType: taskType,
                 riskLevel: riskLevel,
+                medicationSnapshotJson: medicationSnapshotJson,
                 status: status,
                 displayStatus: displayStatus,
                 version: version,
                 scheduledStartAt: scheduledStartAt,
                 scheduledEndAt: scheduledEndAt,
                 latestRecordId: latestRecordId,
+                latestRecordType: latestRecordType,
                 actorName: actorName,
                 performedAt: performedAt,
+                primaryRecordId: primaryRecordId,
+                primaryRecordType: primaryRecordType,
+                primaryActorName: primaryActorName,
+                primaryPerformedAt: primaryPerformedAt,
                 pendingSync: pendingSync,
                 cachedAt: cachedAt,
                 rowid: rowid,

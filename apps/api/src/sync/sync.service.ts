@@ -2,6 +2,13 @@ import { ConflictException, GoneException, Injectable, NotFoundException } from 
 import { MembershipStatus, Prisma, PrismaService } from '@hepet/database';
 import type { ListChangesDto } from './dto/list-changes.dto';
 
+function householdNotVisible() {
+  return new NotFoundException({
+    code: 'HOUSEHOLD_NOT_VISIBLE',
+    message: 'Household does not exist or is not visible',
+  });
+}
+
 @Injectable()
 export class SyncService {
   constructor(private readonly prisma: PrismaService) {}
@@ -13,7 +20,7 @@ export class SyncService {
       where: { id: householdId },
       select: { changeSeq: true },
     });
-    if (!household) throw new NotFoundException('Household does not exist or is not visible');
+    if (!household) throw householdNotVisible();
     if (after > household.changeSeq) {
       throw new ConflictException({
         code: 'SYNC_CURSOR_AHEAD',
@@ -26,7 +33,7 @@ export class SyncService {
       orderBy: { seq: 'asc' },
       select: { seq: true },
     });
-    if (oldest && after < oldest.seq - 1n) {
+    if (after < household.changeSeq && (!oldest || after < oldest.seq - 1n)) {
       throw new GoneException({
         code: 'SYNC_CURSOR_EXPIRED',
         message: 'Sync cursor is no longer retained; download a fresh snapshot',
@@ -52,6 +59,12 @@ export class SyncService {
       },
     });
     const nextCursor = events.at(-1)?.seq ?? after;
+    if (nextCursor === after && nextCursor < household.changeSeq) {
+      throw new GoneException({
+        code: 'SYNC_CURSOR_EXPIRED',
+        message: 'Change history is incomplete; download a fresh snapshot',
+      });
+    }
     return {
       events: events.map((event) => ({ ...event, seq: event.seq.toString() })),
       nextCursor: nextCursor.toString(),
@@ -68,7 +81,7 @@ export class SyncService {
           where: { id: householdId },
           select: { id: true, name: true, version: true, changeSeq: true, updatedAt: true },
         });
-        if (!household) throw new NotFoundException('Household does not exist or is not visible');
+        if (!household) throw householdNotVisible();
         const now = new Date();
         const taskFrom = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
         const taskTo = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
@@ -101,7 +114,8 @@ export class SyncService {
             orderBy: [{ scheduledStartAt: 'asc' }, { id: 'asc' }],
             include: {
               records: {
-                orderBy: { createdAt: 'asc' },
+                orderBy: { createdAt: 'desc' },
+                take: 50,
               },
             },
           }),
@@ -137,6 +151,6 @@ export class SyncService {
       where: { userId, householdId, status: MembershipStatus.ACTIVE },
       select: { id: true },
     });
-    if (!membership) throw new NotFoundException('Household does not exist or is not visible');
+    if (!membership) throw householdNotVisible();
   }
 }

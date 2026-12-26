@@ -28,6 +28,17 @@ export class InvitationsController {
     private readonly rateLimits: RateLimitService,
   ) {}
 
+  @Get('households/:householdId/invitations')
+  @ApiBearerAuth()
+  @UseGuards(AccessTokenGuard)
+  @ApiOperation({ summary: 'List active invitations for household managers' })
+  list(
+    @CurrentAuthContext() auth: CurrentAuth,
+    @Param('householdId', ParseUUIDPipe) householdId: string,
+  ) {
+    return this.invitationsService.list(auth.userId, householdId);
+  }
+
   @Post('households/:householdId/invitations')
   @ApiBearerAuth()
   @UseGuards(AccessTokenGuard)

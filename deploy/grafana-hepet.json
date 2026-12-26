@@ -1,0 +1,398 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "uid": "hepet-mvp-ops",
+  "title": "和宠 · 家庭同步与提醒",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "API 请求 P95 · 10 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(hepet_http_request_duration_seconds_bucket[10m])))",
+          "legendFormat": "API 请求 P95 · 10 分钟"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "API 5xx 比例 · 5 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(hepet_http_request_duration_seconds_count{status=~\"5..\"}[5m])) or vector(0)) / sum(rate(hepet_http_request_duration_seconds_count[5m]))",
+          "legendFormat": "API 5xx 比例 · 5 分钟"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "增量同步接口 P95 · 10 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(hepet_http_request_duration_seconds_bucket{route=~\".*/sync/changes\"}[10m])))",
+          "legendFormat": "增量同步接口 P95 · 10 分钟"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Outbox 待处理",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_outbox_backlog)",
+          "legendFormat": "Outbox 待处理"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "推送平台接收 P95 · 15 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_notification_delay_p95_seconds) and max(hepet_notification_sent_15m) > 0",
+          "legendFormat": "推送平台接收 P95 · 15 分钟"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "平台接收记录 · 15 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_notification_sent_15m)",
+          "legendFormat": "平台接收记录 · 15 分钟"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "已到期未发送（含重试）",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_notification_backlog)",
+          "legendFormat": "已到期未发送（含重试）"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "最早到期提醒已等待",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_notification_oldest_due_seconds)",
+          "legendFormat": "最早到期提醒已等待"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "发送失败（含结果不明）",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_failed_notifications)",
+          "legendFormat": "发送失败（含结果不明）"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "平台接收结果不明 · 待核实",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_notification_delivery_unknown)",
+          "legendFormat": "平台接收结果不明 · 待核实"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "有效主记录重复率 · 24小时",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_duplicate_primary_records_24h) / (max(hepet_valid_primary_records_24h) > 0)",
+          "legendFormat": "有效主记录重复率 · 24小时"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "高风险重复主记录 · 24小时",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hepet_high_risk_duplicate_primary_records_24h)",
+          "legendFormat": "高风险重复主记录 · 24小时"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "重复完成拦截 · 15分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(hepet_completion_duplicates_blocked_total[15m]))",
+          "legendFormat": "重复完成拦截 · 15分钟"
+        }
+      ]
+    }
+  ]
+}

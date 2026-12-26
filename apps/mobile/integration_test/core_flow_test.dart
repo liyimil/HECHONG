@@ -13,11 +13,14 @@ import 'package:hepet/core/providers.dart';
 import 'package:hepet/core/sync/sync_coordinator.dart';
 import 'package:hepet/core/sync/sync_lifecycle.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:timezone/data/latest.dart' as tz;
+import 'package:timezone/timezone.dart' as tz_time;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(tz.initializeTimeZones);
 
-  testWidgets('创建家庭宠物和首计划后可在今日页完成任务并发起邀请', (tester) async {
+  testWidgets('创建计划后可完成并纠正任务再发起邀请', (tester) async {
     final harness = await _Harness.start(tester);
     addTearDown(harness.dispose);
 
@@ -36,6 +39,45 @@ void main() {
     await _pumpUntil(tester, find.text('今天已完成 1/1'));
 
     expect(harness.backend.taskCompleted, isTrue);
+    expect(find.text('今天已完成 1/1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('all-task-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('原记录有误'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('纠正完成时间'));
+    await tester.pumpAndSettle();
+    final householdToday = tz_time.TZDateTime.now(
+      tz_time.getLocation('Asia/Shanghai'),
+    );
+    if (householdToday.day == 1) {
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('${householdToday.day}').last);
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认纠正'));
+    await _pumpUntil(tester, find.textContaining('完成时间已纠正'));
+
+    expect(harness.backend.taskCorrected, isTrue);
+    expect(harness.backend.correctionPayload?['expectedTaskVersion'], 2);
+    expect(harness.backend.correctionPayload?['reasonCode'], 'WRONG_TIME');
+    expect(harness.backend.correctionPayload?['source'], 'APP');
+    final correctedAt = DateTime.parse(
+      harness.backend.correctionPayload!['performedAt'] as String,
+    );
+    final correctedLocal = tz_time.TZDateTime.from(
+      correctedAt,
+      tz_time.getLocation('Asia/Shanghai'),
+    );
+    expect(correctedLocal.year, householdToday.year);
+    expect(correctedLocal.month, householdToday.month);
+    expect(correctedLocal.day, householdToday.day);
+    expect(correctedAt, isNot(harness.backend.completionPerformedAt));
+    expect(correctedAt.isAfter(DateTime.now().toUtc()), isFalse);
     expect(find.text('今天已完成 1/1'), findsOneWidget);
 
     await tester.tap(find.text('我的'));
@@ -188,6 +230,7 @@ class _NoopSyncCoordinator extends SyncCoordinator {
         api: api,
         database: database,
         onDataChanged: () {},
+        flushPending: (_) async {},
         onAccessRevoked: (_) {},
       );
 
@@ -210,6 +253,9 @@ class _FakeBackend {
   bool petCreated;
   bool planCreated;
   bool taskCompleted = false;
+  bool taskCorrected = false;
+  Map<String, dynamic>? correctionPayload;
+  DateTime? completionPerformedAt;
   bool invitationCreated = false;
   bool invitationAccepted = false;
 
@@ -234,13 +280,32 @@ class _FakeBackend {
     }
     if (method == 'POST' && path.endsWith('/care-tasks/task-1/complete')) {
       taskCompleted = true;
+      completionPerformedAt = DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      );
       return {
         'task': {'id': 'task-1', 'version': 2, 'status': 'COMPLETED'},
         'record': {
           'id': 'record-1',
           'type': 'COMPLETION',
-          'performedAt': DateTime.now().toUtc().toIso8601String(),
-          'actor': {'id': 'user-1', 'nickname': '测试用户'},
+          'performedAt': completionPerformedAt!.toIso8601String(),
+          'actorUserId': 'user-1',
+        },
+      };
+    }
+    if (method == 'POST' && path.endsWith('/care-records/record-1/correct')) {
+      taskCorrected = true;
+      correctionPayload = (request.data! as Map).cast<String, dynamic>();
+      return {
+        'task': {'id': 'task-1', 'version': 3, 'status': 'COMPLETED'},
+        'originalRecord': {'id': 'record-1', 'validity': 'SUPERSEDED'},
+        'appendedRecord': {
+          'id': 'record-2',
+          'type': 'CORRECTION',
+          'validity': 'VALID',
+          'replacesRecordId': 'record-1',
+          'performedAt': correctionPayload!['performedAt'],
+          'reasonCode': 'WRONG_TIME',
         },
       };
     }
@@ -291,7 +356,7 @@ class _FakeBackend {
     final now = DateTime.now().toUtc();
     final task = {
       'id': 'task-1',
-      'version': taskCompleted ? 2 : 1,
+      'version': taskCorrected ? 3 : (taskCompleted ? 2 : 1),
       'name': '早餐',
       'taskType': 'FEEDING',
       'riskLevel': 'MEDIUM',
@@ -306,14 +371,26 @@ class _FakeBackend {
       'assigneeCount': 0,
       if (taskCompleted)
         'latestRecord': {
-          'id': 'record-1',
-          'type': 'COMPLETION',
-          'performedAt': now.toIso8601String(),
+          'id': taskCorrected ? 'record-2' : 'record-1',
+          'type': taskCorrected ? 'CORRECTION' : 'COMPLETION',
+          'performedAt': taskCorrected
+              ? correctionPayload!['performedAt']
+              : completionPerformedAt!.toIso8601String(),
+          'actor': {'id': 'user-1', 'nickname': '测试用户'},
+        },
+      if (taskCompleted)
+        'primaryRecord': {
+          'id': taskCorrected ? 'record-2' : 'record-1',
+          'type': taskCorrected ? 'CORRECTION' : 'COMPLETION',
+          'performedAt': taskCorrected
+              ? correctionPayload!['performedAt']
+              : completionPerformedAt!.toIso8601String(),
           'actor': {'id': 'user-1', 'nickname': '测试用户'},
         },
     };
     return {
       'householdId': 'household-1',
+      'canManageTasks': true,
       'date': now.toIso8601String().substring(0, 10),
       'timezone': 'Asia/Shanghai',
       'generatedAt': now.toIso8601String(),

@@ -61,12 +61,33 @@ Map<String, dynamic> _$LatestRecordSummaryToJson(
   'actor': instance.actor,
 };
 
+MedicationSnapshot _$MedicationSnapshotFromJson(Map<String, dynamic> json) =>
+    MedicationSnapshot(
+      medicationName: json['medicationName'] as String,
+      doseValue: json['doseValue'] as String,
+      doseUnit: json['doseUnit'] as String,
+      administrationRoute: json['administrationRoute'] as String,
+    );
+
+Map<String, dynamic> _$MedicationSnapshotToJson(MedicationSnapshot instance) =>
+    <String, dynamic>{
+      'medicationName': instance.medicationName,
+      'doseValue': instance.doseValue,
+      'doseUnit': instance.doseUnit,
+      'administrationRoute': instance.administrationRoute,
+    };
+
 TodayTask _$TodayTaskFromJson(Map<String, dynamic> json) => TodayTask(
   id: json['id'] as String,
   version: (json['version'] as num).toInt(),
   name: json['name'] as String,
   taskType: json['taskType'] as String,
   riskLevel: json['riskLevel'] as String,
+  medicationSnapshot: json['medicationSnapshot'] == null
+      ? null
+      : MedicationSnapshot.fromJson(
+          json['medicationSnapshot'] as Map<String, dynamic>,
+        ),
   status: json['status'] as String,
   displayStatus: json['displayStatus'] as String,
   scheduledStartAt: DateTime.parse(json['scheduledStartAt'] as String),
@@ -82,6 +103,11 @@ TodayTask _$TodayTaskFromJson(Map<String, dynamic> json) => TodayTask(
       : LatestRecordSummary.fromJson(
           json['latestRecord'] as Map<String, dynamic>,
         ),
+  primaryRecord: json['primaryRecord'] == null
+      ? null
+      : LatestRecordSummary.fromJson(
+          json['primaryRecord'] as Map<String, dynamic>,
+        ),
 );
 
 Map<String, dynamic> _$TodayTaskToJson(TodayTask instance) => <String, dynamic>{
@@ -90,6 +116,7 @@ Map<String, dynamic> _$TodayTaskToJson(TodayTask instance) => <String, dynamic>{
   'name': instance.name,
   'taskType': instance.taskType,
   'riskLevel': instance.riskLevel,
+  'medicationSnapshot': instance.medicationSnapshot,
   'status': instance.status,
   'displayStatus': instance.displayStatus,
   'scheduledStartAt': instance.scheduledStartAt.toIso8601String(),
@@ -99,6 +126,7 @@ Map<String, dynamic> _$TodayTaskToJson(TodayTask instance) => <String, dynamic>{
   'assigneeCount': instance.assigneeCount,
   'assignee': instance.assignee,
   'latestRecord': instance.latestRecord,
+  'primaryRecord': instance.primaryRecord,
 };
 
 TodayProgress _$TodayProgressFromJson(Map<String, dynamic> json) =>
@@ -139,6 +167,7 @@ Map<String, dynamic> _$RecentActivityToJson(RecentActivity instance) =>
 
 TodayData _$TodayDataFromJson(Map<String, dynamic> json) => TodayData(
   householdId: json['householdId'] as String,
+  canManageTasks: json['canManageTasks'] as bool? ?? false,
   date: json['date'] as String,
   timezone: json['timezone'] as String,
   generatedAt: DateTime.parse(json['generatedAt'] as String),
@@ -160,6 +189,7 @@ TodayData _$TodayDataFromJson(Map<String, dynamic> json) => TodayData(
 
 Map<String, dynamic> _$TodayDataToJson(TodayData instance) => <String, dynamic>{
   'householdId': instance.householdId,
+  'canManageTasks': instance.canManageTasks,
   'date': instance.date,
   'timezone': instance.timezone,
   'generatedAt': instance.generatedAt.toIso8601String(),

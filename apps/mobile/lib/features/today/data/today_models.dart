@@ -58,6 +58,23 @@ class LatestRecordSummary {
 }
 
 @JsonSerializable()
+class MedicationSnapshot {
+  const MedicationSnapshot({
+    required this.medicationName,
+    required this.doseValue,
+    required this.doseUnit,
+    required this.administrationRoute,
+  });
+  final String medicationName;
+  final String doseValue;
+  final String doseUnit;
+  final String administrationRoute;
+  factory MedicationSnapshot.fromJson(Map<String, dynamic> json) =>
+      _$MedicationSnapshotFromJson(json);
+  Map<String, dynamic> toJson() => _$MedicationSnapshotToJson(this);
+}
+
+@JsonSerializable()
 class TodayTask {
   const TodayTask({
     required this.id,
@@ -65,6 +82,7 @@ class TodayTask {
     required this.name,
     required this.taskType,
     required this.riskLevel,
+    this.medicationSnapshot,
     required this.status,
     required this.displayStatus,
     required this.scheduledStartAt,
@@ -74,6 +92,7 @@ class TodayTask {
     this.assigneeCount = 0,
     this.assignee,
     this.latestRecord,
+    this.primaryRecord,
     this.pendingSync = false,
   });
   final String id;
@@ -81,6 +100,7 @@ class TodayTask {
   final String name;
   final String taskType;
   final String riskLevel;
+  final MedicationSnapshot? medicationSnapshot;
   final String status;
   final String displayStatus;
   final DateTime scheduledStartAt;
@@ -92,6 +112,7 @@ class TodayTask {
   final int assigneeCount;
   final PersonSummary? assignee;
   final LatestRecordSummary? latestRecord;
+  final LatestRecordSummary? primaryRecord;
   @JsonKey(includeFromJson: false, includeToJson: false)
   final bool pendingSync;
 
@@ -100,13 +121,16 @@ class TodayTask {
     String? status,
     String? displayStatus,
     LatestRecordSummary? latestRecord,
+    LatestRecordSummary? primaryRecord,
     bool? pendingSync,
+    bool clearRecords = false,
   }) => TodayTask(
     id: id,
     version: version ?? this.version,
     name: name,
     taskType: taskType,
     riskLevel: riskLevel,
+    medicationSnapshot: medicationSnapshot,
     status: status ?? this.status,
     displayStatus: displayStatus ?? this.displayStatus,
     scheduledStartAt: scheduledStartAt,
@@ -115,12 +139,21 @@ class TodayTask {
     assignmentMode: assignmentMode,
     assigneeCount: assigneeCount,
     assignee: assignee,
-    latestRecord: latestRecord ?? this.latestRecord,
+    latestRecord: clearRecords ? null : latestRecord ?? this.latestRecord,
+    primaryRecord: clearRecords ? null : primaryRecord ?? this.primaryRecord,
     pendingSync: pendingSync ?? this.pendingSync,
   );
 
-  factory TodayTask.fromJson(Map<String, dynamic> json) =>
-      _$TodayTaskFromJson(json);
+  factory TodayTask.fromJson(Map<String, dynamic> json) {
+    final task = _$TodayTaskFromJson(json);
+    final latestRecord = task.latestRecord;
+    if (task.primaryRecord == null &&
+        latestRecord != null &&
+        const ['COMPLETION', 'CORRECTION'].contains(latestRecord.type)) {
+      return task.copyWith(primaryRecord: latestRecord);
+    }
+    return task;
+  }
   Map<String, dynamic> toJson() => _$TodayTaskToJson(this);
 }
 
@@ -145,11 +178,56 @@ class OfflineConflict {
     required this.taskId,
     required this.localPerformedAt,
     required this.code,
+    this.taskLabel,
+    this.serverRecord,
   });
   final String requestId;
   final String taskId;
   final DateTime localPerformedAt;
   final String code;
+  final String? taskLabel;
+  final ConflictRecord? serverRecord;
+}
+
+class ConflictRecord {
+  const ConflictRecord(
+    this.recordId,
+    this.actorName,
+    this.performedAt, {
+    this.recordType = 'COMPLETION',
+  });
+  final String recordType;
+  final String recordId;
+  final String actorName;
+  final DateTime performedAt;
+
+  static ConflictRecord? parse(Object? details) {
+    if (details case {
+      'recordId': final String id,
+      'actorName': final String actor,
+      'performedAt': final String timestamp,
+    }) {
+      final time = DateTime.tryParse(timestamp);
+      if (time != null) {
+        return ConflictRecord(
+          id,
+          actor,
+          time,
+          recordType: details['recordType'] == 'CORRECTION'
+              ? 'CORRECTION'
+              : 'COMPLETION',
+        );
+      }
+    }
+    return null;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'recordId': recordId,
+    'recordType': recordType,
+    'actorName': actorName,
+    'performedAt': performedAt.toUtc().toIso8601String(),
+  };
 }
 
 @JsonSerializable()
@@ -177,6 +255,8 @@ class RecentActivity {
 class TodayData {
   const TodayData({
     required this.householdId,
+    this.canManageTasks = false,
+    this.fromCache = false,
     required this.date,
     required this.timezone,
     required this.generatedAt,
@@ -189,6 +269,9 @@ class TodayData {
     this.recentActivity,
   });
   final String householdId;
+  final bool canManageTasks;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final bool fromCache;
   final String date;
   final String timezone;
   final DateTime generatedAt;
@@ -209,6 +292,8 @@ class TodayData {
     List<OfflineConflict>? offlineConflicts,
   }) => TodayData(
     householdId: householdId,
+    canManageTasks: canManageTasks,
+    fromCache: fromCache,
     date: date,
     timezone: timezone,
     generatedAt: generatedAt,

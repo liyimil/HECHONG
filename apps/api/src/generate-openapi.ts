@@ -15,6 +15,16 @@ async function generate(): Promise<void> {
     .setVersion('1.0')
     .build();
   const document = SwaggerModule.createDocument(app, config);
+  const emptyDtoSchemas = Object.entries(document.components?.schemas ?? {})
+    .filter(
+      ([name, schema]) =>
+        name.endsWith('Dto') &&
+        (!('properties' in schema) || Object.keys(schema.properties ?? {}).length === 0),
+    )
+    .map(([name]) => name);
+  if (emptyDtoSchemas.length > 0) {
+    throw new Error(`OpenAPI DTO schemas must not be empty: ${emptyDtoSchemas.join(', ')}`);
+  }
   const target = resolve(process.cwd(), '../../docs/openapi.json');
   await writeFile(target, `${JSON.stringify(document, null, 2)}\n`, 'utf8');
   await app.close();

@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import {
+  CareRecordType,
   CareTaskStatus,
   MembershipRole,
   MembershipStatus,
@@ -10,6 +11,7 @@ import {
 } from '@hepet/database';
 
 const schedulerIntervalMs = 6 * 60 * 60 * 1000;
+const changePollMs = 20_000;
 const administratorRoles: MembershipRole[] = [MembershipRole.CREATOR, MembershipRole.ADMIN];
 
 @Injectable()
@@ -17,12 +19,18 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
   private readonly logger = new Logger(NotificationSchedulerService.name);
   private timer?: NodeJS.Timeout;
   private running = false;
+  private lastScan?: number;
+  private lastFullScan?: number;
 
   constructor(private readonly prisma: PrismaService) {}
 
   async onModuleInit(): Promise<void> {
     await this.rebuild();
-    this.timer = setInterval(() => void this.rebuild(), schedulerIntervalMs);
+    this.timer = setInterval(() => {
+      void this.rebuild(new Date(), true).catch((error: Error) =>
+        this.logger.error('Reminder refresh failed', error.name),
+      );
+    }, changePollMs);
     this.timer.unref();
     this.logger.log('Notification scheduler is ready');
   }
@@ -31,10 +39,14 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
     if (this.timer) clearInterval(this.timer);
   }
 
-  async rebuild(now = new Date()): Promise<number> {
+  async rebuild(now = new Date(), incremental = false): Promise<number> {
     if (this.running) return 0;
     this.running = true;
     try {
+      const full =
+        !incremental ||
+        !this.lastFullScan ||
+        now.getTime() - this.lastFullScan >= schedulerIntervalMs;
       const horizon = new Date(now.getTime() + 24 * 60 * 60 * 1000);
       const recent = new Date(now.getTime() - 24 * 60 * 60 * 1000);
       const tasks = await this.prisma.careTask.findMany({
@@ -42,11 +54,24 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
           status: {
             in: [CareTaskStatus.SCHEDULED, CareTaskStatus.ACTIVE, CareTaskStatus.OVERDUE],
           },
-          scheduledStartAt: { lt: horizon },
+          ...(full || !this.lastScan
+            ? {}
+            : { updatedAt: { gte: new Date(this.lastScan - changePollMs) } }),
+          // Plans allow up to 12 hours of lead time. Include tasks outside
+          // the horizon whose upcoming reminder is already in range.
+          scheduledStartAt: { lte: new Date(horizon.getTime() + 720 * 60_000) },
           scheduledEndAt: { gte: recent },
         },
         orderBy: { scheduledStartAt: 'asc' },
-        include: { plan: { select: { reminderRule: true } } },
+        include: {
+          plan: { select: { reminderRule: true } },
+          records: {
+            where: { type: CareRecordType.REVOCATION },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
+          },
+        },
       });
       const householdIds = [...new Set(tasks.map((task) => task.householdId))];
       const memberships = await this.prisma.membership.findMany({
@@ -77,6 +102,7 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
           householdId: string;
           petId: string;
           taskId: string;
+          taskVersion: number;
           taskType: string;
           riskLevel: string;
           notificationType: NotificationType;
@@ -118,8 +144,16 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
             recipients: escalationRecipients,
           },
         ];
+        // Reopening increments the task version (and changes the dedupe key).
+        // A delayed rebuild must not replay reminders from the previous round.
+        const reopenedAt = task.records[0]?.createdAt;
         for (const schedule of schedules) {
+          if (schedule.type === NotificationType.UPCOMING && reminders.upcomingMinutes === 0) {
+            continue;
+          }
           if (schedule.at < recent || schedule.at > horizon) continue;
+          if (task.manuallyEditedAt && schedule.at < task.manuallyEditedAt) continue;
+          if (reopenedAt && schedule.at <= reopenedAt) continue;
           for (const recipientUserId of new Set(schedule.recipients)) {
             rows.push({
               householdId: task.householdId,
@@ -134,6 +168,7 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
                 householdId: task.householdId,
                 petId: task.petId,
                 taskId: task.id,
+                taskVersion: task.version,
                 taskType: task.taskType,
                 riskLevel: task.riskLevel,
                 notificationType: schedule.type,
@@ -142,11 +177,15 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
           }
         }
       }
-      if (rows.length === 0) return 0;
-      const result = await this.prisma.notification.createMany({
-        data: rows,
-        skipDuplicates: true,
-      });
+      const result =
+        rows.length === 0
+          ? { count: 0 }
+          : await this.prisma.notification.createMany({
+              data: rows,
+              skipDuplicates: true,
+            });
+      this.lastScan = now.getTime();
+      if (full) this.lastFullScan = this.lastScan;
       return result.count;
     } finally {
       this.running = false;

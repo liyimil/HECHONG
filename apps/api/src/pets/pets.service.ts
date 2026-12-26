@@ -193,8 +193,8 @@ export class PetsService {
         data: { status: 'CANCELED', version: { increment: 1 } },
       });
       await transaction.notification.updateMany({
-        where: { petId, householdId, status: 'SCHEDULED' },
-        data: { status: 'CANCELED', canceledAt: deletedAt },
+        where: { petId, householdId, status: { in: ['SCHEDULED', 'CLAIMED'] } },
+        data: { status: 'CANCELED', canceledAt: deletedAt, claimId: null },
       });
       await transaction.attachment.updateMany({
         where: { petId, householdId, status: { not: 'DELETED' } },

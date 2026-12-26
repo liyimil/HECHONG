@@ -92,6 +92,7 @@ enum NotificationType {
 
 enum NotificationStatus {
   SCHEDULED
+  CLAIMED
   SENDING
   SENT
   CANCELED
@@ -395,6 +396,7 @@ model CareTask {
   name               String
   taskType           CareTaskType   @map("task_type")
   occurrenceIndex    Int            @default(0) @map("occurrence_index")
+  originalStartAt    DateTime       @map("original_start_at") @db.Timestamptz(3)
   scheduledStartAt   DateTime       @map("scheduled_start_at") @db.Timestamptz(3)
   scheduledEndAt     DateTime       @map("scheduled_end_at") @db.Timestamptz(3)
   status             CareTaskStatus @default(SCHEDULED)
@@ -413,6 +415,7 @@ model CareTask {
   notifications      Notification[]
 
   @@unique([planId, scheduledStartAt, occurrenceIndex])
+  @@unique([planId, originalStartAt, occurrenceIndex])
   @@index([householdId, scheduledStartAt, status])
   @@index([petId, scheduledStartAt])
   @@index([householdId, assigneeUserId, scheduledStartAt, status])
@@ -436,7 +439,8 @@ model CareRecord {
   replacementRecord CareRecord[]       @relation("record_corrections")
   attachments       Attachment[]
 
-  @@index([taskId, validity])
+  @@index([taskId, validity, createdAt])
+  @@index([createdAt])
   @@index([actorUserId, performedAt])
   @@map("care_records")
 }
@@ -535,6 +539,8 @@ model Notification {
   recipientUserId String             @map("recipient_user_id") @db.Uuid
   type            NotificationType
   status          NotificationStatus @default(SCHEDULED)
+  claimId         String?            @map("claim_id") @db.Uuid
+  retryAt         DateTime?          @map("retry_at") @db.Timestamptz(3)
   scheduledAt     DateTime           @map("scheduled_at") @db.Timestamptz(3)
   dedupeKey       String             @unique @map("dedupe_key")
   payload         Json
@@ -550,6 +556,8 @@ model Notification {
   recipient       User               @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
 
   @@index([status, scheduledAt])
+  @@index([status, updatedAt])
+  @@index([status, sentAt])
   @@index([taskId, status])
   @@index([recipientUserId, scheduledAt])
   @@map("notifications")
@@ -661,7 +669,7 @@ model AuditLog {
   household    Household? @relation(fields: [householdId], references: [id], onDelete: SetNull)
   actor        User?      @relation("audit_actor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
-  @@index([householdId, createdAt])
+  @@index([householdId, createdAt, id])
   @@index([resourceType, resourceId, createdAt])
   @@map("audit_logs")
 }

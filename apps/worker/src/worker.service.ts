@@ -103,6 +103,7 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
             taskType: plan.taskType,
             riskLevel: plan.riskLevel,
             occurrenceIndex: occurrence.occurrenceIndex,
+            originalStartAt: occurrence.scheduledStartAt,
             scheduledStartAt: occurrence.scheduledStartAt,
             scheduledEndAt: occurrence.scheduledEndAt,
           })),
@@ -117,6 +118,7 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async advanceTaskStatuses(now: Date): Promise<void> {
+    // Clock transitions do not change instructions or start a new reminder round.
     await this.prisma.$transaction([
       this.prisma.careTask.updateMany({
         where: {
@@ -124,14 +126,14 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
           scheduledStartAt: { lte: now },
           scheduledEndAt: { gte: now },
         },
-        data: { status: CareTaskStatus.ACTIVE, version: { increment: 1 } },
+        data: { status: CareTaskStatus.ACTIVE },
       }),
       this.prisma.careTask.updateMany({
         where: {
           status: { in: [CareTaskStatus.SCHEDULED, CareTaskStatus.ACTIVE] },
           scheduledEndAt: { lt: now },
         },
-        data: { status: CareTaskStatus.OVERDUE, version: { increment: 1 } },
+        data: { status: CareTaskStatus.OVERDUE },
       }),
     ]);
   }

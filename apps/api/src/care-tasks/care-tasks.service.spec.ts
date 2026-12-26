@@ -89,7 +89,7 @@ describe('CareTasksService', () => {
     expect(transaction.outboxEvent.create).toHaveBeenCalledTimes(1);
     expect(transaction.notification.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { taskId, status: 'SCHEDULED' },
+        where: { taskId, status: { in: ['SCHEDULED', 'CLAIMED'] } },
         data: expect.objectContaining({ status: 'CANCELED' }),
       }),
     );
@@ -126,7 +126,11 @@ describe('CareTasksService', () => {
     expect(transaction.careRecord.create).not.toHaveBeenCalled();
     expect(transaction.careRecord.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ type: CareRecordType.COMPLETION }),
+        where: {
+          taskId,
+          type: { in: [CareRecordType.COMPLETION, CareRecordType.CORRECTION] },
+          validity: 'VALID',
+        },
       }),
     );
   });
@@ -228,11 +232,11 @@ describe('CareTasksService', () => {
     );
   });
 
-  it('marks a one-off override so plan regeneration cannot rewrite it', async () => {
+  it('reschedules an overdue instance and cancels its old reminders in the same transaction', async () => {
     const baseTask = {
       id: taskId,
       householdId,
-      status: CareTaskStatus.SCHEDULED,
+      status: CareTaskStatus.OVERDUE,
       riskLevel: TaskRiskLevel.LOW,
       version: 1,
       name: 'Walk',
@@ -258,6 +262,7 @@ describe('CareTasksService', () => {
           manuallyEditedAt: new Date(),
         }),
       },
+      notification: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
       household: { update: jest.fn().mockResolvedValue({ changeSeq: 9n }) },
       changeEvent: { create: jest.fn().mockResolvedValue({}) },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
@@ -273,12 +278,21 @@ describe('CareTasksService', () => {
       requestId,
       expectedVersion: 1,
       name: 'Evening walk',
+      scheduledStartAt: new Date(Date.now() + 3600000).toISOString(),
+      scheduledEndAt: new Date(Date.now() + 7200000).toISOString(),
     });
 
+    expect(transaction.notification.updateMany).toHaveBeenCalledWith({
+      where: { taskId, status: { in: ['SCHEDULED', 'CLAIMED'] } },
+      data: { status: 'CANCELED', canceledAt: expect.any(Date), claimId: null },
+    });
     expect(transaction.careTask.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ records: { none: {} } }),
-        data: expect.objectContaining({ manuallyEditedAt: expect.any(Date) }),
+        data: expect.objectContaining({
+          status: CareTaskStatus.SCHEDULED,
+          manuallyEditedAt: expect.any(Date),
+        }),
       }),
     );
   });
@@ -357,6 +371,43 @@ describe('CareTasksService', () => {
           type: CareRecordType.EXTRA_EXECUTION,
           replacesRecordId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         }),
+      }),
+    );
+  });
+
+  it('returns the actor summary for each care-record audit log', async () => {
+    const recordId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const auditLogs = [
+      {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        action: 'CARE_RECORD_CORRECTED',
+        resourceType: 'CARE_RECORD',
+        resourceId: recordId,
+        actor: { id: userId, nickname: 'Manager', avatarUrl: 'https://example.com/avatar.png' },
+      },
+    ];
+    const findMany = jest.fn().mockResolvedValue(auditLogs);
+    const prisma = {
+      membership: {
+        findFirst: jest.fn().mockResolvedValue({ role: MembershipRole.MEMBER }),
+      },
+      careTask: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: taskId,
+          records: [{ id: recordId }],
+        }),
+      },
+      auditLog: { findMany },
+    } as unknown as PrismaService;
+
+    const result = await new CareTasksService(prisma).audit(userId, householdId, taskId);
+
+    expect(result.auditLogs).toEqual(auditLogs);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          actor: { select: { id: true, nickname: true, avatarUrl: true } },
+        },
       }),
     );
   });
